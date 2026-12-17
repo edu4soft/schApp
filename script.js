@@ -23731,7 +23731,7 @@ function feesNoticeHtml(info, headingHtml) {
 /* Session, Term and Class dropdowns for Student Photos */
 (function () {
     const manager = document.getElementById("studentPhotoManager");
-    const sources = ["academicSessionSelect", "academicTermSelect", "classNameInput"]
+    const sources = ["academicSessionSelect", "academicTermSelect", "classNameSelect"]
         .map(function (id) { return document.getElementById(id); });
 
     if (!manager || sources.some(function (s) { return !s; })) return;
