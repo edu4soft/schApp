@@ -1,0 +1,2389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Online Result Checker</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, Helvetica, sans-serif;
+            background: linear-gradient(135deg, #eef5f7, #f8fafc, #e9f5f3);
+            color: #222;
+        }
+
+        /* Back button to the landing page (not printed) */
+        .back-bar {
+            margin-bottom: 14px;
+        }
+
+        .back-button {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 16px;
+            background: #ffffff;
+            color: #123b5d;
+            border: 1px solid #c9d8dc;
+            border-radius: 10px;
+            font-size: 15px;
+            font-weight: 700;
+            text-decoration: none;
+            box-shadow: 0 2px 8px rgba(18, 59, 93, 0.10);
+        }
+
+        .back-button:hover,
+        .back-button:focus-visible {
+            background: #eef5f7;
+        }
+
+        @media print {
+            .back-bar {
+                display: none !important;
+            }
+        }
+
+        .container {
+            width: 94%;
+            max-width: 900px;
+            margin: 30px auto;
+        }
+
+        .card {
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 7px 24px rgba(18, 59, 93, 0.12);
+            border: 1px solid #dfe8eb;
+        }
+
+        /* =========================
+           CHECKER FORM
+        ========================= */
+
+        .checker-card {
+            border-top: 6px solid #0b6b62;
+        }
+
+        .checker-header {
+            text-align: center;
+        }
+
+        .checker-header h1 {
+            margin: 0 0 8px;
+            color: #123b5d;
+            font-size: 28px;
+        }
+
+        .checker-header p {
+            margin: 0;
+            color: #555;
+        }
+
+        label {
+            display: block;
+            font-weight: bold;
+            margin: 15px 0 7px;
+            color: #123b5d;
+        }
+
+        input,
+        select,
+        button {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-family: inherit;
+        }
+
+        input,
+        select {
+            border: 1px solid #b9c6cb;
+            background: #ffffff;
+            color: #222;
+        }
+
+        input:focus,
+        select:focus {
+            outline: none;
+            border-color: #0b6b62;
+            box-shadow: 0 0 0 3px rgba(11, 107, 98, 0.12);
+        }
+
+        button {
+            border: none;
+            color: white;
+            cursor: pointer;
+            margin-top: 18px;
+            font-weight: bold;
+        }
+
+        button:hover {
+            opacity: 0.92;
+        }
+
+        #checkResultButton {
+            background: linear-gradient(135deg, #0b6b62, #078b7d);
+        }
+
+        #statusMessage {
+            text-align: center;
+            margin-top: 15px;
+            font-weight: bold;
+            min-height: 20px;
+        }
+
+        /* =========================
+           RESULT AREA
+        ========================= */
+
+        #resultArea {
+            display: none;
+            border-top: 7px solid #123b5d;
+            overflow: hidden;
+        }
+
+        .school-header {
+            text-align: center;
+            border-bottom: 3px solid #0b6b62;
+            padding-bottom: 15px;
+            margin-bottom: 18px;
+        }
+
+        /*
+         * School logo
+         * It is deliberately NOT circular.
+         */
+        #schoolLogo {
+            width: 110px;
+            height: 110px;
+            max-width: 110px;
+            max-height: 110px;
+            object-fit: contain;
+            display: none;
+            margin: 0 auto 10px;
+            background: #ffffff;
+            border: 2px solid #d5e0e4;
+            border-radius: 8px;
+            padding: 3px;
+        }
+
+        .school-header h2 {
+            margin: 5px 0;
+            color: #123b5d;
+            font-size: 26px;
+            text-transform: uppercase;
+        }
+
+        .school-header p {
+            margin: 5px 0;
+            color: #555;
+            font-size: 14px;
+        }
+
+        .school-header h3 {
+            display: inline-block;
+            margin: 9px 0 0;
+            padding: 7px 20px;
+            border-radius: 20px;
+            background: #123b5d;
+            color: #ffffff;
+            font-size: 15px;
+            letter-spacing: 0.5px;
+        }
+
+        /* =========================
+           STUDENT INFORMATION
+        ========================= */
+
+        .student-information {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .info-box {
+            background: linear-gradient(135deg, #f1f8f7, #f7f9fa);
+            padding: 11px 13px;
+            border-radius: 8px;
+            border-left: 4px solid #0b6b62;
+            min-height: 52px;
+        }
+
+        .info-box strong {
+            display: block;
+            margin-bottom: 5px;
+            color: #123b5d;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+
+        .info-box span {
+            font-weight: bold;
+            color: #222;
+            word-break: break-word;
+        }
+
+        /* =========================
+           SUBJECT TABLE
+        ========================= */
+
+        .table-wrapper {
+            width: 100%;
+            overflow-x: auto;
+            border-radius: 8px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 600px;
+        }
+
+        th,
+        td {
+            border: 1px solid #ccd7db;
+            padding: 9px 7px;
+            text-align: center;
+            font-size: 13px;
+        }
+
+        th {
+            background: #123b5d;
+            color: #ffffff;
+            font-weight: bold;
+        }
+
+        tbody tr:nth-child(even) td {
+            background: #f1f7f7;
+        }
+
+        tbody tr:hover td {
+            background: #e7f2f1;
+        }
+
+        td:first-child {
+            text-align: left;
+            font-weight: bold;
+            color: #123b5d;
+        }
+
+        /* =========================
+           SUMMARY
+        ========================= */
+
+        .summary-information {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .summary-box {
+            text-align: center;
+            padding: 13px 8px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, #123b5d, #1b567d);
+            color: #ffffff;
+        }
+
+        .summary-box strong {
+            display: block;
+            font-size: 12px;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+
+        .summary-box span {
+            font-size: 19px;
+            font-weight: bold;
+        }
+
+        /* =========================
+           COMMENTS
+        ========================= */
+
+        .comments {
+            margin-top: 20px;
+        }
+
+        .comment-box {
+            border: 1px solid #d5dfe2;
+            border-left: 5px solid #d29b24;
+            border-radius: 9px;
+            padding: 12px 14px;
+            margin-top: 10px;
+            background: #fafcfc;
+        }
+
+        .comment-box strong {
+            color: #123b5d;
+            font-size: 13px;
+        }
+
+        .comment-box p {
+            margin: 7px 0 0;
+            line-height: 1.45;
+        }
+
+        /* =========================
+           BUTTONS
+        ========================= */
+
+        .print-button {
+            background: #555555;
+        }
+
+        .new-check-button {
+            background: #0b6b62;
+        }
+
+        .footer {
+            text-align: center;
+            color: #666;
+            font-size: 14px;
+            margin-top: 20px;
+            padding-bottom: 30px;
+        }
+
+        /* =========================
+           MOBILE
+        ========================= */
+
+        @media (max-width: 600px) {
+
+            .container {
+                width: 96%;
+                margin: 15px auto;
+            }
+
+            .card {
+                padding: 16px;
+            }
+
+            .checker-header h1 {
+                font-size: 23px;
+            }
+
+            .student-information,
+            .summary-information {
+                grid-template-columns: 1fr;
+            }
+
+            #schoolLogo {
+                width: 90px;
+                height: 90px;
+            }
+
+            .school-header h2 {
+                font-size: 21px;
+            }
+        }
+
+        /* =====================================================
+           PRINT
+           ===================================================== */
+
+      
+
+        /* ===== Extra report details (match generated report) ===== */
+        .x-photo { position:absolute; right:0; top:50%; transform:translateY(-50%);
+            width:72px; height:90px; object-fit:cover; border:1px solid #c8c8c8; border-radius:4px; background:#fff; }
+        .school-header { position:relative; }
+        .x-section { margin-top:18px; break-inside:avoid; page-break-inside:avoid; }
+        .x-section h4 { margin:0 0 8px; font-size:15px; }
+        .x-section small { opacity:.75; }
+        .x-grade-key { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:6px; }
+        .x-grade-key div { border:1px solid #bbb; border-radius:6px; padding:6px 8px; font-size:13px; }
+        .x-grade-key div.is-current { border-color:#1d4ed8; background:#eff6ff; }
+        .x-grade-key strong { display:block; font-size:16px; }
+        .x-grade-key em { display:block; font-style:normal; opacity:.75; }
+        .x-behaviour { width:100%; border-collapse:collapse; margin-bottom:8px; font-size:12px; }
+        .x-behaviour th, .x-behaviour td { border:1px solid #bbb; padding:4px; text-align:center; }
+        .x-behaviour th:first-child, .x-behaviour td:first-child { text-align:left; font-weight:700; }
+        .x-fees { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
+        .x-fees div { border:1px solid #999; border-radius:6px; padding:8px 10px; }
+        .x-fees span { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.4px; opacity:.75; }
+        .x-fees strong { font-size:16px; }
+        @media print { .x-photo { print-color-adjust:exact; -webkit-print-color-adjust:exact; } }
+    </style>
+
+    <style id="printStyles" media="print">
+
+    @page {
+        size: A4 portrait;
+        margin: 8mm;
+    }
+
+    html,
+    body {
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        background: #ffffff !important;
+        color: #222222;
+    }
+
+    body {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .container {
+        width: 100%;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Hide the checking form and controls */
+    .checker-card,
+    .footer,
+    .no-print,
+    #statusMessage {
+        display: none !important;
+    }
+
+    /* Keep the result looking like the screen version */
+    #resultArea {
+        display: block !important;
+        width: 100%;
+        max-width: none;
+        margin: 0;
+        padding: 10px;
+        background: #ffffff !important;
+        border: 1px solid #123b5d;
+        border-top: 5px solid #123b5d;
+        border-radius: 8px;
+        box-shadow: none;
+        box-sizing: border-box;
+        overflow: visible;
+    }
+
+    /* School header */
+    .school-header {
+        text-align: center;
+        padding: 4px 4px 8px;
+        margin: 0 0 9px;
+        border-bottom: 2px solid #0b6b62;
+    }
+
+    #schoolLogo {
+        display: block !important;
+        width: 75px;
+        height: 75px;
+        max-width: 75px;
+        max-height: 75px;
+        object-fit: contain;
+        margin: 0 auto 5px;
+        padding: 2px;
+        border: 1px solid #ccd8dc;
+        border-radius: 6px;
+    }
+
+    .school-header h2 {
+        font-size: 20px;
+        line-height: 1.15;
+        margin: 3px 0;
+    }
+
+    .school-header p {
+        font-size: 10px;
+        line-height: 1.2;
+        margin: 2px 0;
+    }
+
+    .school-header h3 {
+        font-size: 11px;
+        line-height: 1.2;
+        display: inline-block;
+        padding: 3px 10px;
+        margin: 4px 0 0;
+    }
+
+    /* Student information */
+    .student-information {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 5px;
+        margin-bottom: 9px;
+    }
+
+    .info-box {
+        min-height: 0;
+        padding: 5px 6px;
+        border-left-width: 3px;
+        border-radius: 5px;
+        box-sizing: border-box;
+    }
+
+    .info-box strong {
+        font-size: 8px;
+        line-height: 1.1;
+        margin-bottom: 2px;
+    }
+
+    .info-box span {
+        font-size: 10px;
+        line-height: 1.15;
+    }
+
+    /* Subject table */
+    .table-wrapper {
+        width: 100%;
+        overflow: visible;
+    }
+
+    table {
+        width: 100%;
+        min-width: 0;
+        table-layout: fixed;
+        border-collapse: collapse;
+    }
+
+    th,
+    td {
+        padding: 4px 3px;
+        font-size: 8.5px;
+        line-height: 1.15;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+    }
+
+    th:first-child,
+    td:first-child {
+        width: 27%;
+        text-align: left;
+    }
+
+    /* Extra assessment columns: let the browser size the columns to their
+       content instead of splitting the width equally, so the added columns
+       do not make headings wrap and the page shrink to fit. */
+    table.has-extras { table-layout: auto; }
+    table.has-extras th { white-space: nowrap; }
+    table.has-extras th,
+    table.has-extras td { padding: 4px 2px; }
+    table.has-extras th:first-child,
+    table.has-extras td:first-child { width: 22%; white-space: normal; }
+
+    /* Summary */
+    .summary-information {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 5px;
+        margin-top: 9px;
+    }
+
+    .summary-box {
+        padding: 5px 4px;
+        border-radius: 5px;
+        box-shadow: none;
+        box-sizing: border-box;
+    }
+
+    .summary-box strong {
+        font-size: 8px;
+        line-height: 1.1;
+        margin-bottom: 2px;
+    }
+
+    .summary-box span {
+        font-size: 13px;
+        line-height: 1.1;
+    }
+
+    /* Comments */
+    .comments {
+        margin-top: 9px;
+    }
+
+    .comment-box {
+        padding: 5px 7px;
+        margin-top: 5px;
+        border-radius: 5px;
+        border-left-width: 3px;
+        page-break-inside: avoid;
+    }
+
+    .comment-box strong {
+        font-size: 9px;
+        line-height: 1.1;
+    }
+
+    .comment-box p {
+        font-size: 9px;
+        line-height: 1.25;
+        margin: 3px 0 0;
+    }
+
+    /* Prevent unnecessary page breaks */
+    #resultArea,
+    .school-header,
+    .student-information,
+    .table-wrapper,
+    .summary-information,
+    .comments {
+        page-break-before: auto;
+        page-break-after: auto;
+    }
+
+    tr,
+    .info-box,
+    .summary-box,
+    .comment-box {
+        page-break-inside: avoid;
+    }
+
+    /* Remove screen-only effects */
+    * {
+        box-shadow: none !important;
+    }
+
+    /* ===== One-page fit: compact the extra report sections ===== */
+    #printFit {
+        height: calc(var(--print-h, 0) * 1px);
+        overflow: hidden;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    #printFit:not([data-fit]) { height: auto; overflow: visible; }
+
+    #resultArea {
+        transform: scale(var(--print-zoom, 1));
+        transform-origin: 0 0;
+        width: calc(100% / var(--print-zoom, 1)) !important;
+    }
+
+    .x-photo { width: 52px; height: 65px; }
+    .x-section { margin-top: 7px; }
+    .x-section h4 { margin: 0 0 4px; font-size: 10px; }
+    .x-section small { font-size: 8px; }
+    .x-grade-key { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 3px; }
+    .x-grade-key div { padding: 3px 5px; font-size: 8px; border-radius: 4px; }
+    .x-grade-key strong { font-size: 10px; }
+    .x-behaviour { font-size: 8px; margin-bottom: 4px; table-layout: auto; }
+    .x-behaviour th, .x-behaviour td { padding: 2px 3px; font-size: 8px; width: auto; }
+    .x-behaviour th:first-child, .x-behaviour td:first-child { width: 14%; }
+    .x-fees { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 4px; }
+    .x-fees div { padding: 4px 6px; border-radius: 4px; }
+    .x-fees span { font-size: 7px; }
+    .x-fees strong { font-size: 10px; }
+    thead th small { font-size: 7px; }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <!-- BACK TO LANDING PAGE -->
+    <div class="back-bar">
+        <a href="./" class="back-button">← Back to home</a>
+    </div>
+
+    <!-- =====================================================
+         PUBLIC RESULT CHECKER
+         ===================================================== -->
+
+    <section class="card checker-card">
+
+        <div class="checker-header">
+
+            <h1>
+                ONLINE RESULT CHECKER
+            </h1>
+
+            <p>
+                Enter your details below to check your published result.
+            </p>
+
+        </div>
+
+
+        <form id="resultCheckerForm">
+
+            <label for="studentName">
+                Student Name
+            </label>
+
+            <input
+                type="text"
+                id="studentName"
+                placeholder="Enter student name"
+                autocomplete="name"
+                required
+            >
+
+
+            <label for="admissionNo">
+
+                Admission Number
+
+                <span style="font-weight:normal;">
+                    (Optional)
+                </span>
+
+            </label>
+
+            <input
+                type="text"
+                id="admissionNo"
+                placeholder="Enter admission number if required"
+            >
+
+
+            <label for="pin">
+                Result PIN
+            </label>
+
+            <input
+                type="text"
+                id="pin"
+                placeholder="Enter result PIN"
+                inputmode="numeric"
+                maxlength="20"
+                required
+            >
+
+
+            <label for="session">
+                Session
+            </label>
+
+            <input
+                type="text"
+                id="session"
+                placeholder="Example: 2026/2027"
+                required
+            >
+
+
+            <label for="resultType">
+                Result type
+            </label>
+
+            <select id="resultType">
+
+                <option value="endterm">
+                    End of Term Result
+                </option>
+
+                <option value="midterm">
+                    Mid-Term Assessment
+                </option>
+
+            </select>
+
+            <small id="resultTypeNote" style="display:none;margin:-6px 0 10px;opacity:.75;">
+                Use the PIN given for the mid-term result.
+            </small>
+
+
+            <label for="term">
+                Term
+            </label>
+
+            <select id="term" required>
+
+                <option value="">
+                    -- Select Term --
+                </option>
+
+                <option value="First Term">
+                    First Term
+                </option>
+
+                <option value="Second Term">
+                    Second Term
+                </option>
+
+                <option value="Third Term">
+                    Third Term
+                </option>
+
+                <option value="Cumulative">
+                    Cumulative (Annual)
+                </option>
+
+            </select>
+
+
+            <button
+                type="submit"
+                id="checkResultButton"
+            >
+                Check Result
+            </button>
+
+
+            <p id="statusMessage"></p>
+
+        </form>
+
+    </section>
+
+
+    <!-- =====================================================
+         RESULT OUTPUT
+         ===================================================== -->
+
+    <div id="printFit">
+    <section
+        id="resultArea"
+        class="card"
+    >
+
+        <!-- SCHOOL HEADER -->
+
+        <div class="school-header">
+
+            <img
+                id="schoolLogo"
+                alt="School Logo"
+            >
+
+            <h2 id="resultSchoolName">
+                School Name
+            </h2>
+
+            <p id="resultSchoolAddress"></p>
+
+            <h3>
+                STUDENT RESULT
+            </h3>
+
+        </div>
+
+
+        <!-- STUDENT INFORMATION -->
+
+        <div class="student-information">
+
+            <div class="info-box">
+
+                <strong>
+                    Student Name
+                </strong>
+
+                <span id="resultStudentName"></span>
+
+            </div>
+
+
+            <div class="info-box">
+
+                <strong>
+                    Admission Number
+                </strong>
+
+                <span id="resultAdmissionNo"></span>
+
+            </div>
+
+
+            <div class="info-box">
+
+                <strong>
+                    Gender
+                </strong>
+
+                <span id="resultGender"></span>
+
+            </div>
+
+
+            <div class="info-box">
+
+                <strong>
+                    Class
+                </strong>
+
+                <span id="resultClass"></span>
+
+            </div>
+
+
+            <div class="info-box">
+
+                <strong>
+                    Session
+                </strong>
+
+                <span id="resultSession"></span>
+
+            </div>
+
+
+            <div class="info-box">
+
+                <strong>
+                    Term
+                </strong>
+
+                <span id="resultTerm"></span>
+
+            </div>
+
+        </div>
+
+
+        <!-- SUBJECT RESULTS -->
+
+        <div class="table-wrapper">
+
+            <table>
+
+                <thead>
+
+                    <tr>
+
+                        <th>
+                            Subject
+                        </th>
+
+                        <th id="thCa1">1st CA</th>
+
+                        <th id="thCa2">2nd CA</th>
+
+                        <th id="thExam">Exam</th>
+
+                        <th id="thTotal">Total</th>
+
+                        <th>
+                            Grade
+                        </th>
+
+                        <th id="thSubjectPosition">Position</th>
+
+                    </tr>
+
+                </thead>
+
+
+                <tbody id="subjectResultsBody"></tbody>
+                <tfoot id="subjectResultsFoot"></tfoot>
+
+            </table>
+
+        </div>
+
+
+        <!-- SUMMARY -->
+
+        <div class="summary-information">
+
+            <div class="summary-box">
+
+                <strong>
+                    Average
+                </strong>
+
+                <span id="resultAverage"></span>
+
+            </div>
+
+
+            <div class="summary-box">
+
+                <strong>
+                    Position
+                </strong>
+
+                <span id="resultPosition"></span>
+
+            </div>
+
+
+            <div class="summary-box">
+
+                <strong>
+                    Class Size
+                </strong>
+
+                <span id="resultClassSize"></span>
+
+            </div>
+
+
+            <div class="summary-box">
+
+                <strong>
+                    Attendance
+                </strong>
+
+                <span id="resultAttendance"></span>
+
+            </div>
+
+        </div>
+
+
+        <!-- COMMENTS -->
+
+        <div class="comments">
+
+            <div class="comment-box">
+
+                <strong>
+                    Teacher's Comment
+                </strong>
+
+                <p id="resultTeacherComment"></p>
+
+            </div>
+
+
+            <div class="comment-box">
+
+                <strong>
+                    Principal's Comment
+                </strong>
+
+                <p id="resultPrincipalComment"></p>
+
+            </div>
+
+        </div>
+
+
+        <!-- BUTTONS -->
+
+        <div class="no-print">
+
+            <button
+    type="button"
+    class="print-button"
+    id="printResultButton"
+    onclick="printResultPage()"
+>
+    🖨️ Print Result
+</button>
+
+
+            <button
+                type="button"
+                class="new-check-button"
+                id="newCheckButton"
+            >
+                Check Another Result
+            </button>
+
+        </div>
+
+    </section>
+    </div>
+
+
+    <div class="footer">
+        Online Result Checker
+    </div>
+
+</div>
+
+
+<!-- =====================================================
+     SUPABASE
+     ===================================================== -->
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+
+<script>
+
+/*
+=========================================================
+ONLINE RESULT CHECKER
+=========================================================
+
+This page is intended to be PUBLIC.
+
+It calls the secure Supabase RPC:
+
+public.verify_result_access
+
+Required:
+- Student Name
+- Result PIN
+- Session
+- Term
+
+Optional:
+- Admission Number
+
+Class is NOT required for verification.
+
+IMPORTANT:
+The verification logic is based on the working version
+provided by the site owner.
+=========================================================
+*/
+
+
+const SUPABASE_URL =
+    APP_CONFIG.supabaseUrl;
+
+
+const SUPABASE_KEY =
+    APP_CONFIG.supabaseKey;
+
+
+/*
+=========================================================
+WEBSITE ID
+
+THIS COPY IS FOR:
+
+student-report
+ibsongee75
+=========================================================
+*/
+
+const WEBSITE_ID =
+    "ibsongee75";
+
+
+const supabaseClient =
+    supabase.createClient(
+        SUPABASE_URL,
+        SUPABASE_KEY
+    );
+
+
+/* =====================================================
+   ELEMENT REFERENCES
+===================================================== */
+
+const resultCheckerForm =
+    document.getElementById(
+        "resultCheckerForm"
+    );
+
+
+const statusMessage =
+    document.getElementById(
+        "statusMessage"
+    );
+
+
+const resultArea =
+    document.getElementById(
+        "resultArea"
+    );
+
+
+/* window.print() does nothing in the Android app's WebView, so inside the
+   app the native PrintPlugin opens Android's print dialog instead
+   (choose "Save as PDF" there). Browsers keep using window.print(). */
+/* =====================================================
+   ONE-PAGE PRINT
+   Shrinks the result so it always prints on a single A4 page,
+   however many subjects / sections it holds.
+===================================================== */
+var PRINT_PAGE_W_PX = (210 - 16) * 96 / 25.4;   /* A4 minus 8mm margins */
+var PRINT_PAGE_H_PX = (297 - 16 - 3) * 96 / 25.4;
+
+function fitResultToOnePage() {
+
+    var ps = document.getElementById("printStyles");
+    var fit = document.getElementById("printFit");
+    var root = document.documentElement;
+
+    if (!ps || !fit || !resultArea) return;
+
+    if (resultArea.style.display === "none") return;
+
+    var oldBodyWidth = document.body.style.width;
+
+    /* Apply the print rules for a moment (no paint happens) and measure. */
+    fit.removeAttribute("data-fit");
+    ps.media = "all";
+    document.body.style.width = PRINT_PAGE_W_PX + "px";
+
+    function printedHeight(zoom) {
+        root.style.setProperty("--print-zoom", String(zoom));
+        return resultArea.offsetHeight * zoom;
+    }
+
+    var zoom = 1;
+
+    if (printedHeight(1) > PRINT_PAGE_H_PX) {
+
+        var low = 0.25, high = 1;
+
+        for (var i = 0; i < 14; i++) {
+            var mid = (low + high) / 2;
+            if (printedHeight(mid) <= PRINT_PAGE_H_PX) low = mid; else high = mid;
+        }
+
+        zoom = low;
+    }
+
+    var finalHeight = printedHeight(zoom);
+
+    root.style.setProperty("--print-h", String(Math.ceil(finalHeight)));
+    fit.setAttribute("data-fit", "1");
+
+    document.body.style.width = oldBodyWidth;
+    ps.media = "print";
+}
+
+function resetPrintFit() {
+    var fit = document.getElementById("printFit");
+    if (fit) fit.removeAttribute("data-fit");
+    document.documentElement.style.removeProperty("--print-zoom");
+    document.documentElement.style.removeProperty("--print-h");
+}
+
+window.addEventListener("beforeprint", fitResultToOnePage);
+window.addEventListener("afterprint", resetPrintFit);
+
+
+/* window.print() does nothing in the Android app's WebView, so inside the
+   app the native PrintPlugin opens Android's print dialog instead
+   (choose "Save as PDF" there). Browsers keep using window.print(). */
+function printResultPage() {
+
+    fitResultToOnePage();
+
+    const cap = window.Capacitor;
+    const isApp = !!(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
+
+    if (!isApp) {
+        window.print();
+        return;
+    }
+
+    const plugin = cap.Plugins && cap.Plugins.PrintPlugin;
+
+    if (!plugin) {
+        alert("Printing is not available in this version of the app. Please install the latest version.");
+        return;
+    }
+
+    plugin.print({ name: "Student_Result" }).catch(function (error) {
+        alert("Could not open the print dialog: " + (error && error.message ? error.message : error));
+    });
+
+}
+
+
+const printResultButton =
+    document.getElementById(
+        "printResultButton"
+    );
+
+
+const newCheckButton =
+    document.getElementById(
+        "newCheckButton"
+    );
+
+
+/* =====================================================
+   STATUS MESSAGE
+===================================================== */
+
+function showStatus(
+    message,
+    isError
+) {
+
+    statusMessage.textContent =
+        message || "";
+
+    statusMessage.style.color =
+        isError
+            ? "#b00020"
+            : "#0b6b62";
+}
+
+
+/* =====================================================
+   CLEAN INPUT
+===================================================== */
+
+function cleanValue(value) {
+
+    return String(value || "")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+
+/* =====================================================
+   HTML ESCAPE
+===================================================== */
+
+function escapeHtml(value) {
+
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+
+/* =====================================================
+   SCHOOL LOGO
+=====================================================
+
+The logo is displayed only after the image has successfully
+loaded.
+
+If Supabase returns an empty or invalid URL, the broken-image
+icon is not displayed.
+
+===================================================== */
+
+function setSchoolLogo(
+    logoUrl
+) {
+
+    const logo =
+        document.getElementById(
+            "schoolLogo"
+        );
+
+
+    /*
+     * Hide the logo first.
+     */
+
+    logo.style.display =
+        "none";
+
+
+    logo.removeAttribute(
+        "src"
+    );
+
+
+    /*
+     * No URL = no logo.
+     */
+
+    if (!logoUrl) {
+
+        return;
+
+    }
+
+
+    const cleanLogoUrl =
+        String(logoUrl)
+            .trim();
+
+
+    if (!cleanLogoUrl) {
+
+        return;
+
+    }
+
+
+    /*
+     * Show logo only after successful loading.
+     */
+
+    logo.onload =
+        function() {
+
+            logo.style.display =
+                "block";
+
+        };
+
+
+    /*
+     * If image cannot be loaded,
+     * hide it cleanly.
+     */
+
+    logo.onerror =
+        function() {
+
+            console.error(
+                "School logo could not be loaded:",
+                cleanLogoUrl
+            );
+
+            logo.style.display =
+                "none";
+
+            logo.removeAttribute(
+                "src"
+            );
+
+        };
+
+
+    logo.src =
+        cleanLogoUrl;
+}
+
+
+/* =====================================================
+   DISPLAY RESULT
+===================================================== */
+
+/* =====================================================
+   CUMULATIVE (ANNUAL) RESULTS
+   A result published with the term "Cumulative" stores the
+   First / Second / Third term totals in the CA1 / CA2 / Exam
+   slots and the cumulative figure in Total.
+===================================================== */
+function applyResultMode(isCumulative) {
+    var labels = isCumulative
+        ? { thCa1: "1st Term", thCa2: "2nd Term", thExam: "3rd Term", thTotal: "Cumulative" }
+        : { thCa1: "1st CA", thCa2: "2nd CA", thExam: "Exam", thTotal: "Total" };
+    Object.keys(labels).forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = labels[id];
+    });
+    var positionHead = document.getElementById("thSubjectPosition");
+    if (positionHead) { positionHead.textContent = "Position"; positionHead.style.display = isCumulative ? "none" : ""; }
+    var attendance = document.getElementById("resultAttendance");
+    if (attendance && attendance.parentNode) {
+        attendance.parentNode.style.display = isCumulative ? "none" : "";
+    }
+}
+
+function cumulativeNumber(value) {
+    if (value === null || value === undefined || value === "") return "\u2013";
+    var number = Number(value);
+    return isNaN(number) ? value : String(Math.round(number * 10) / 10);
+}
+
+function renderCumulativeFooter(subjects, isCumulative) {
+    var foot = document.getElementById("subjectResultsFoot");
+    if (!foot) return;
+    foot.innerHTML = "";
+    if (!isCumulative || subjects.length === 0) return;
+    function average(key) {
+        var values = subjects
+            .map(function (s) { return s[key]; })
+            .filter(function (v) { return v !== null && v !== undefined && v !== "" && !isNaN(Number(v)); })
+            .map(Number);
+        if (values.length === 0) return "\u2013";
+        return cumulativeNumber(values.reduce(function (a, b) { return a + b; }, 0) / values.length);
+    }
+    var row = document.createElement("tr");
+    ["Average", average("ca1"), average("ca2"), average("exam"), average("total"), ""].forEach(function (text) {
+        var cell = document.createElement("th");
+        cell.textContent = text;
+        row.appendChild(cell);
+    });
+    foot.appendChild(row);
+}
+
+/* =====================================================
+   EXTRA REPORT DETAILS (house, photo, subject average/remark,
+   overall total/grade, grading key, behaviour, fees).
+   Only shown when the published result carries them.
+===================================================== */
+function renderExtraDetails(data, subjects, isCumulative) {
+
+    document.querySelectorAll(".x-dyn").forEach(function (el) { el.remove(); });
+
+    var extra = data.extra;
+    if (!extra || typeof extra !== "object") return;
+
+    function el(tag, cls, text) {
+        var node = document.createElement(tag);
+        if (cls) node.className = cls + " x-dyn";
+        else node.className = "x-dyn";
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+    }
+    function has(v) { return v !== undefined && v !== null && v !== ""; }
+    function naira(n) { return "\u20A6" + Number(n).toLocaleString("en-NG", { maximumFractionDigits: 2 }); }
+
+    /* Passport photo */
+    var header = document.querySelector("#resultArea .school-header");
+    if (header && has(extra.student_photo)) {
+        var img = el("img", "x-photo");
+        img.alt = "Student passport photograph";
+        img.src = extra.student_photo;
+        header.appendChild(img);
+    }
+
+    /* School motto and contact */
+    var address = document.getElementById("resultSchoolAddress");
+    var contact = [
+        has(extra.school_phone) ? "Tel: " + extra.school_phone : "",
+        has(extra.school_email) ? "Email: " + extra.school_email : ""
+    ].filter(Boolean).join("  \u2022  ");
+    if (address && contact) address.parentNode.insertBefore(el("p", "", contact), address.nextSibling);
+    if (address && has(extra.school_motto)) {
+        var motto = el("p", "", "Motto: " + extra.school_motto);
+        motto.style.fontStyle = "italic";
+        address.parentNode.insertBefore(motto, address.nextSibling);
+    }
+
+    /* Attendance strip */
+    var days = extra.attendance_detail;
+    var studentBox = document.querySelector("#resultArea .student-information");
+    if (studentBox && days && has(days.opened)) {
+        var strip = el("div", "");
+        strip.style.cssText = "display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;margin:6px 0 10px;padding:6px 10px;border:1px solid #bbb;border-radius:6px;font-size:13px;";
+        [["Days School Opened", days.opened], ["Days Present", days.present],
+         ["Days Absent", days.absent], ["Attendance", days.percent + "%"]].forEach(function (item) {
+            var span = document.createElement("span");
+            span.textContent = item[0] + ": " + item[1];
+            strip.appendChild(span);
+        });
+        studentBox.parentNode.insertBefore(strip, studentBox.nextSibling);
+    }
+
+    /* House */
+    var info = document.querySelector("#resultArea .student-information");
+    if (info && has(extra.house)) {
+        var box = el("div", "info-box");
+        var label = document.createElement("strong"); label.textContent = "House";
+        var val = document.createElement("span"); val.textContent = extra.house;
+        box.appendChild(label); box.appendChild(val);
+        info.appendChild(box);
+    }
+
+    if (isCumulative) return;
+
+    /* Subject table: marks out of, average, remark */
+    var marks = extra.marks || {};
+    function setHead(id, text, max) {
+        var th = document.getElementById(id);
+        if (!th) return;
+        th.textContent = text;
+        if (has(max)) {
+            th.appendChild(document.createElement("br"));
+            var sm = document.createElement("small");
+            sm.textContent = max + " mks";
+            th.appendChild(sm);
+        }
+    }
+    setHead("thCa1", "1st CA", marks.ca1_max);
+    setHead("thCa2", "2nd CA", marks.ca2_max);
+    setHead("thExam", "Exam", marks.exam_max);
+    setHead("thTotal", "Total", marks.total_max);
+
+    var showAvg = subjects.some(function (s) { return has(s.subject_average); });
+    var showRemark = subjects.some(function (s) { return has(s.remark); });
+
+    var headRow = document.querySelector("#resultArea thead tr");
+    var posHead = document.getElementById("thSubjectPosition");
+    if (headRow) {
+        if (showAvg) {
+            var thAvg = el("th", "", "Subject Avg");
+            headRow.insertBefore(thAvg, posHead);
+        }
+        if (posHead) posHead.textContent = "Subject Pos.";
+        if (showRemark) headRow.appendChild(el("th", "", "Remark"));
+    }
+
+    var extraCount = document.querySelectorAll("#resultArea thead th.x-assess").length;
+    var bodyRows = document.querySelectorAll("#subjectResultsBody tr");
+    bodyRows.forEach(function (row, i) {
+        var subject = subjects[i] || {};
+        var cells = row.children;
+        if (showAvg) {
+            var td = el("td", "", has(subject.subject_average) ? subject.subject_average : "\u2014");
+            row.insertBefore(td, cells[6 + extraCount] || null);
+        }
+        if (showRemark) row.appendChild(el("td", "", subject.remark || ""));
+    });
+
+    /* Mid-term: core columns that do not count are hidden. */
+    var hiddenCore = 0;
+    if (extra.report_type === "midterm" && Array.isArray(extra.mid_term)) {
+        ["1st CA", "2nd CA", "Exams"].forEach(function (name) {
+            if (extra.mid_term.indexOf(name) === -1) hiddenCore++;
+        });
+    }
+
+    /* Overall total row */
+    var foot = document.getElementById("subjectResultsFoot");
+    if (foot && has(extra.overall_total)) {
+        var tr = el("tr");
+        var th1 = el("th", "", "OVERALL TOTAL");
+        th1.colSpan = 4 + extraCount - hiddenCore;
+        var th2 = el("th", "", String(extra.overall_total));
+        th2.colSpan = 3 + (showAvg ? 1 : 0) + (showRemark ? 1 : 0);
+        tr.appendChild(th1); tr.appendChild(th2);
+        foot.appendChild(tr);
+    }
+
+    /* Summary boxes: overall total & grade */
+    var summary = document.querySelector("#resultArea .summary-information");
+    function addSummary(label, value) {
+        if (!summary || !has(value)) return;
+        var b = el("div", "summary-box");
+        var l = document.createElement("strong"); l.textContent = label;
+        var v = document.createElement("span"); v.textContent = value;
+        b.appendChild(l); b.appendChild(v);
+        summary.insertBefore(b, summary.firstChild);
+    }
+    addSummary("Overall Grade", extra.overall_grade);
+    addSummary("Overall Total", extra.overall_total);
+
+    /* Sections inserted after the summary, before comments */
+    var comments = document.querySelector("#resultArea .comments");
+    function addSection(title, subtitle, content) {
+        var sec = el("div", "x-section");
+        var h = document.createElement("h4"); h.textContent = title;
+        if (subtitle) {
+            var sm = document.createElement("small"); sm.textContent = "  " + subtitle;
+            h.appendChild(sm);
+        }
+        sec.appendChild(h); sec.appendChild(content);
+        return sec;
+    }
+
+    if (Array.isArray(extra.grade_key) && extra.grade_key.length) {
+        var gk = el("div", "x-grade-key");
+        extra.grade_key.forEach(function (row) {
+            var item = document.createElement("div");
+            if (row.grade === extra.overall_grade) item.className = "is-current";
+            var g = document.createElement("strong"); g.textContent = row.grade;
+            var r = document.createElement("span"); r.textContent = row.remark || "";
+            var m = document.createElement("em"); m.textContent = row.range || "";
+            item.appendChild(g); item.appendChild(r); item.appendChild(m);
+            gk.appendChild(item);
+        });
+        var gkSec = addSection("Grading Key", "(marks that earn each grade)", gk);
+        if (comments) comments.parentNode.insertBefore(gkSec, comments);
+    }
+
+    if (Array.isArray(extra.behaviour) && extra.behaviour.length) {
+        var wrap = el("div");
+        extra.behaviour.forEach(function (domain) {
+            var table = document.createElement("table");
+            table.className = "x-behaviour";
+            var thead = document.createElement("thead");
+            var hr = document.createElement("tr");
+            var first = document.createElement("th"); first.textContent = String(domain.name || "").toUpperCase();
+            hr.appendChild(first);
+            var rr = document.createElement("tr");
+            var rl = document.createElement("td"); rl.textContent = "Rating";
+            rr.appendChild(rl);
+            (domain.traits || []).forEach(function (t) {
+                var th = document.createElement("th"); th.textContent = t.name;
+                var td = document.createElement("td"); td.textContent = has(t.rating) ? t.rating : "";
+                hr.appendChild(th); rr.appendChild(td);
+            });
+            thead.appendChild(hr);
+            var tbody = document.createElement("tbody"); tbody.appendChild(rr);
+            table.appendChild(thead); table.appendChild(tbody);
+            wrap.appendChild(table);
+        });
+        var bSec = addSection("Behavioural Development", "Rating scale: 1 = Lowest \u2022 5 = Highest", wrap);
+        if (comments) comments.parentNode.insertBefore(bSec, comments);
+    }
+
+    /* Fees & next term, after comments */
+    var fees = extra.fees;
+    if (fees && comments) {
+        var cards = [];
+        function card(label, value, color) {
+            var d = document.createElement("div");
+            var s = document.createElement("span"); s.textContent = label;
+            var b = document.createElement("strong"); b.textContent = value;
+            if (color) b.style.color = color;
+            d.appendChild(s); d.appendChild(b);
+            cards.push(d);
+        }
+        if (Number(fees.outstanding_balance) > 0) card("Outstanding balance", naira(fees.outstanding_balance), "#b91c1c");
+        else if (fees.fully_paid) card("School fees", "Fully paid \u2713", "#15803d");
+        if (has(fees.next_term_begins)) {
+            var d = new Date(fees.next_term_begins + "T00:00:00");
+            card("Next term begins", isNaN(d) ? fees.next_term_begins :
+                d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
+        }
+        if (has(fees.next_term_fee)) card("Next term fees", naira(fees.next_term_fee));
+        if (has(fees.total_at_resumption)) card("Total to pay at resumption", naira(fees.total_at_resumption), "#1d4ed8");
+        if (cards.length) {
+            var grid = el("div", "x-fees");
+            cards.forEach(function (c) { grid.appendChild(c); });
+            var fSec = addSection("Fees & Next Term", "", grid);
+            comments.parentNode.insertBefore(fSec, comments.nextSibling);
+        }
+    }
+}
+
+/* =====================================================
+   EXTRA ASSESSMENTS (e.g. 3rd CA, Project) added by the school.
+   Names and maximums come from extra.marks.extras; each subject's
+   marks come from subject.extras or extra.subject_extras.
+===================================================== */
+function getSubjectExtras(data, subject) {
+    if (subject && subject.extras && typeof subject.extras === "object") return subject.extras;
+    var map = data && data.extra && data.extra.subject_extras;
+    if (map && subject && map[subject.subject_name] && typeof map[subject.subject_name] === "object") {
+        return map[subject.subject_name];
+    }
+    return {};
+}
+
+function getPublishedExtraList(data, subjects) {
+    var list = [];
+    var marks = data && data.extra && data.extra.marks;
+    if (marks && Array.isArray(marks.extras)) {
+        marks.extras.forEach(function (item) {
+            if (item && item.name) list.push({ name: String(item.name), max: item.max });
+        });
+    }
+    if (list.length === 0) {
+        subjects.forEach(function (subject) {
+            Object.keys(getSubjectExtras(data, subject)).forEach(function (name) {
+                if (!list.some(function (item) { return item.name === name; })) {
+                    list.push({ name: name, max: null });
+                }
+            });
+        });
+    }
+    return list;
+}
+
+function renderExtraAssessmentHeaders(extraList) {
+    document.querySelectorAll("#resultArea thead th.x-assess").forEach(function (th) { th.remove(); });
+    var table = document.querySelector("#resultArea table");
+    if (table) table.classList.toggle("has-extras", extraList.length > 0);
+
+    var totalHead = document.getElementById("thTotal");
+    if (!totalHead) return;
+    extraList.forEach(function (item) {
+        var th = document.createElement("th");
+        th.className = "x-assess";
+        th.textContent = item.name;
+        if (item.max !== null && item.max !== undefined && item.max !== "") {
+            th.appendChild(document.createElement("br"));
+            var small = document.createElement("small");
+            small.textContent = item.max + " mks";
+            th.appendChild(small);
+        }
+        totalHead.parentNode.insertBefore(th, totalHead);
+    });
+}
+
+function displayResult(
+    data
+) {
+
+    const school =
+        data.school || {};
+
+
+    const student =
+        data.student || {};
+
+
+    const result =
+        data.result || {};
+
+
+    const subjects =
+        Array.isArray(
+            data.subjects
+        )
+            ? data.subjects
+            : [];
+
+
+    /*
+     * SCHOOL INFORMATION
+     */
+
+    document.getElementById(
+        "resultSchoolName"
+    ).textContent =
+        school.name || "";
+
+
+    document.getElementById(
+        "resultSchoolAddress"
+    ).textContent =
+        school.address || "";
+
+
+    /*
+     * SCHOOL LOGO
+     */
+
+    setSchoolLogo(
+        school.logo_url || ""
+    );
+
+
+    /*
+     * STUDENT INFORMATION
+     */
+
+    document.getElementById(
+        "resultStudentName"
+    ).textContent =
+        student.name || "";
+
+
+    document.getElementById(
+        "resultAdmissionNo"
+    ).textContent =
+        student.admission_no || "";
+
+
+    document.getElementById(
+        "resultGender"
+    ).textContent =
+        student.gender || "";
+
+
+    document.getElementById(
+        "resultClass"
+    ).textContent =
+        student.class_name || "";
+
+
+    document.getElementById(
+        "resultSession"
+    ).textContent =
+        result.session || "";
+
+
+    var isMidTerm =
+        /\s*mid-term\s*$/i.test(String(result.term || "")) ||
+        !!(data.extra && data.extra.report_type === "midterm");
+
+    document.getElementById(
+        "resultTerm"
+    ).textContent =
+        isMidTerm
+            ? String(result.term || "").replace(/\s*mid-term\s*$/i, "") + " (Mid-Term Assessment)"
+            : (result.term || "");
+
+    var resultHeading =
+        document.querySelector("#resultArea .school-header h3");
+
+    if (resultHeading) {
+        resultHeading.textContent =
+            isMidTerm ? "MID-TERM ASSESSMENT RESULT" : "STUDENT RESULT";
+    }
+
+
+    /*
+     * SUMMARY
+     */
+
+    document.getElementById(
+        "resultAverage"
+    ).textContent =
+        String(result.term || "").trim().toLowerCase() === "cumulative"
+            ? cumulativeNumber(result.average)
+            : (result.average ?? "");
+
+
+    document.getElementById(
+        "resultPosition"
+    ).textContent =
+        result.position ?? "";
+
+
+    document.getElementById(
+        "resultClassSize"
+    ).textContent =
+        result.class_size ?? "";
+
+
+    document.getElementById(
+        "resultAttendance"
+    ).textContent =
+        result.attendance || "";
+
+
+    /*
+     * COMMENTS
+     */
+
+    document.getElementById(
+        "resultTeacherComment"
+    ).textContent =
+        result.teacher_comment || "";
+
+
+    document.getElementById(
+        "resultPrincipalComment"
+    ).textContent =
+        result.principal_comment || "";
+
+
+    /*
+     * SUBJECT TABLE
+     */
+
+    const subjectBody =
+        document.getElementById(
+            "subjectResultsBody"
+        );
+
+
+    subjectBody.innerHTML = "";
+
+    var isCumulative =
+        String(result.term || "").trim().toLowerCase() === "cumulative";
+
+    applyResultMode(isCumulative);
+    renderCumulativeFooter(subjects, isCumulative);
+
+    const extraList = isCumulative ? [] : getPublishedExtraList(data, subjects);
+    renderExtraAssessmentHeaders(extraList);
+
+    /* Mid-term: show only the assessments that count. */
+    var midNames =
+        isMidTerm && data.extra && Array.isArray(data.extra.mid_term)
+            ? data.extra.mid_term
+            : null;
+
+    var coreShown = [
+        !midNames || midNames.indexOf("1st CA") !== -1,
+        !midNames || midNames.indexOf("2nd CA") !== -1,
+        !midNames || midNames.indexOf("Exams") !== -1
+    ];
+
+    ["thCa1", "thCa2", "thExam"].forEach(function (id, i) {
+        var th = document.getElementById(id);
+        if (th) th.style.display = coreShown[i] ? "" : "none";
+    });
+
+
+    subjects.forEach(
+        function(subject) {
+
+            const row =
+                document.createElement(
+                    "tr"
+                );
+
+
+            /*
+             * Support both:
+             *
+             * subject_position
+             *
+             * and the older:
+             *
+             * position
+             */
+
+            const subjectPosition =
+                subject.subject_position ??
+                subject.position ??
+                "";
+
+
+            const values = isCumulative
+                ? [
+                    subject.subject_name,
+                    cumulativeNumber(subject.ca1),
+                    cumulativeNumber(subject.ca2),
+                    cumulativeNumber(subject.exam),
+                    cumulativeNumber(subject.total),
+                    subject.grade
+                ]
+                : [
+                    subject.subject_name,
+                    subject.ca1,
+                    subject.ca2,
+                    subject.exam
+                ].concat(
+                    extraList.map(function (item) {
+                        var mark = getSubjectExtras(data, subject)[item.name];
+                        return (mark === undefined || mark === null || mark === "") ? "\u2014" : mark;
+                    })
+                ).concat([
+                    subject.total,
+                    subject.grade,
+                    subjectPosition
+                ]);
+
+
+            values.forEach(
+                function(value) {
+
+                    const cell =
+                        document.createElement(
+                            "td"
+                        );
+
+
+                    cell.textContent =
+                        value ?? "";
+
+
+                    row.appendChild(
+                        cell
+                    );
+
+                }
+            );
+
+
+            if (!isCumulative) {
+                coreShown.forEach(function (shown, i) {
+                    if (!shown && row.children[i + 1]) {
+                        row.children[i + 1].style.display = "none";
+                    }
+                });
+            }
+
+
+            subjectBody.appendChild(
+                row
+            );
+
+        }
+    );
+
+
+    renderExtraDetails(data, subjects, isCumulative);
+
+    /*
+     * SHOW RESULT
+     */
+
+    resultArea.style.display =
+        "block";
+
+
+    /*
+     * Scroll smoothly to result.
+     */
+
+    resultArea.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+    });
+
+}
+
+
+/* =====================================================
+   RESULT CHECKING
+===================================================== */
+
+resultCheckerForm.addEventListener(
+    "submit",
+    async function(event) {
+
+        event.preventDefault();
+
+
+        showStatus(
+            "Checking result...",
+            false
+        );
+
+
+        /*
+         * Hide previous result while checking.
+         */
+
+        resultArea.style.display =
+            "none";
+
+
+        /*
+         * GET FORM VALUES
+         */
+
+        const studentName =
+            cleanValue(
+                document.getElementById(
+                    "studentName"
+                ).value
+            );
+
+
+        const admissionNo =
+            cleanValue(
+                document.getElementById(
+                    "admissionNo"
+                ).value
+            );
+
+
+        const pin =
+            cleanValue(
+                document.getElementById(
+                    "pin"
+                ).value
+            );
+
+
+        const session =
+            cleanValue(
+                document.getElementById(
+                    "session"
+                ).value
+            );
+
+
+        const term =
+            cleanValue(
+                document.getElementById(
+                    "term"
+                ).value
+            );
+
+
+        /* A mid-term result is stored as "<Term> Mid-Term". */
+        const resultTypeEl =
+            document.getElementById("resultType");
+
+        const termToCheck =
+            resultTypeEl &&
+            resultTypeEl.value === "midterm" &&
+            term.toLowerCase() !== "cumulative"
+                ? term + " Mid-Term"
+                : term;
+
+
+        /*
+         * BASIC VALIDATION
+         */
+
+        if (!studentName) {
+
+            showStatus(
+                "Please enter the student's name.",
+                true
+            );
+
+            return;
+        }
+
+
+        if (!pin) {
+
+            showStatus(
+                "Please enter the result PIN.",
+                true
+            );
+
+            return;
+        }
+
+
+        if (!session) {
+
+            showStatus(
+                "Please enter the session.",
+                true
+            );
+
+            return;
+        }
+
+
+        if (!term) {
+
+            showStatus(
+                "Please select the term.",
+                true
+            );
+
+            return;
+        }
+
+
+        try {
+
+            /*
+             * =================================================
+             * DO NOT CHANGE THIS RPC
+             * =================================================
+             *
+             * This is the working verification call.
+             */
+
+            const {
+                data,
+                error
+            } =
+                await supabaseClient.rpc(
+                    "verify_result_access",
+                    {
+
+                        p_website_id:
+                            WEBSITE_ID,
+
+                        p_student_name:
+                            studentName,
+
+                        p_pin:
+                            pin,
+
+                        p_admission_no:
+                            admissionNo || null,
+
+                        p_session:
+                            session,
+
+                        p_term:
+                            termToCheck
+
+                    }
+                );
+
+
+            /*
+             * SUPABASE ERROR
+             */
+
+            if (error) {
+
+                console.error(
+                    "Result verification error:",
+                    error
+                );
+
+
+                showStatus(
+                    "Unable to check the result. Please try again.",
+                    true
+                );
+
+
+                return;
+            }
+
+
+            /*
+             * RESULT NOT VERIFIED
+             */
+
+            if (
+                !data ||
+                data.success !== true
+            ) {
+
+                showStatus(
+                    data && data.message
+                        ? data.message
+                        : "Result could not be verified.",
+                    true
+                );
+
+
+                resultArea.style.display =
+                    "none";
+
+
+                return;
+            }
+
+
+            /*
+             * RESULT VERIFIED
+             */
+
+            displayResult(
+                data
+            );
+
+
+            showStatus(
+                data.message ||
+                    "Result verified successfully.",
+                false
+            );
+
+
+        } catch (error) {
+
+            console.error(
+                "Unexpected error:",
+                error
+            );
+
+
+            showStatus(
+                "An unexpected error occurred. Please try again.",
+                true
+            );
+
+        }
+
+    }
+);
+
+
+
+
+/* =====================================================
+   RESULT TYPE (End of Term / Mid-Term Assessment)
+   A cumulative (annual) result has no mid-term version.
+===================================================== */
+
+(function () {
+    var typeSelect = document.getElementById("resultType");
+    var termSelect = document.getElementById("term");
+    var note = document.getElementById("resultTypeNote");
+    if (!typeSelect || !termSelect) return;
+
+    function refresh() {
+        var isMid = typeSelect.value === "midterm";
+        Array.prototype.forEach.call(termSelect.options, function (option) {
+            if (option.value === "Cumulative") option.disabled = isMid;
+        });
+        if (isMid && termSelect.value === "Cumulative") termSelect.value = "";
+        if (note) note.style.display = isMid ? "block" : "none";
+    }
+
+    typeSelect.addEventListener("change", refresh);
+    resultCheckerForm.addEventListener("reset", function () {
+        setTimeout(refresh, 0);
+    });
+    refresh();
+})();
+
+
+/* =====================================================
+   CHECK ANOTHER RESULT
+===================================================== */
+
+newCheckButton.addEventListener(
+    "click",
+    function() {
+
+        resultArea.style.display =
+            "none";
+
+
+        resultCheckerForm.reset();
+
+
+        showStatus(
+            "",
+            false
+        );
+
+
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth"
+        });
+
+    }
+);
+
+</script>
+
+</body>
+</html>
