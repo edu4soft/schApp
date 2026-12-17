@@ -23727,3 +23727,47 @@ function feesNoticeHtml(info, headingHtml) {
             </section>
     `;
 }
+
+
+/* Session, Term and Class dropdowns for Student Photos */
+(function () {
+    const manager = document.getElementById("studentPhotoManager");
+    const sources = ["academicSessionSelect", "academicTermSelect", "classNameInput"]
+        .map(function (id) { return document.getElementById(id); });
+
+    if (!manager || sources.some(function (s) { return !s; })) return;
+
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px;";
+
+    const copies = ["Academic Session", "Term", "Class"].map(function (text, i) {
+        const label = document.createElement("label");
+        label.style.cssText = "display:flex;flex-direction:column;flex:1;min-width:130px;font-weight:600;font-size:13px;";
+        label.textContent = text;
+
+        const select = document.createElement("select");
+        select.style.cssText = "min-width:0;width:100%;margin:4px 0;";
+        select.addEventListener("change", function () {
+            sources[i].value = select.value;
+            onClassContextChanged();
+        });
+
+        label.appendChild(select);
+        row.appendChild(label);
+        return select;
+    });
+
+    function sync() {
+        sources.forEach(function (source, i) {
+            mirrorSelectOptions(source, copies[i]);
+        });
+    }
+
+    manager.before(row);
+    sources.forEach(function (source) {
+        source.addEventListener("change", sync);
+        new MutationObserver(sync).observe(source, { childList: true });
+    });
+    new MutationObserver(sync).observe(manager, { childList: true });
+    sync();
+})();
