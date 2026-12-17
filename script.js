@@ -23728,7 +23728,6 @@ function feesNoticeHtml(info, headingHtml) {
     `;
 }
 
-
 /* Session, Term and Class dropdowns for Student Photos */
 (function () {
     const manager = document.getElementById("studentPhotoManager");
