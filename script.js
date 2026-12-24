@@ -9865,9 +9865,11 @@ function setAttendanceSheetTexts(xml, edits) {
             const existing = cells.find(function (c) { return c.col === col; });
             const style = existing && existing.style ? existing.style : (edit.style || "1");
 
-            const cellXml =
-                "<c r=\"" + edit.col + rowNumber + "\" s=\"" + style + "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" +
-                attendanceXmlEscape(edit.text) + "</t></is></c>";
+            /* A number (date or time) takes the cell's own date/time format. */
+            const cellXml = typeof edit.number === "number"
+                ? "<c r=\"" + edit.col + rowNumber + "\" s=\"" + style + "\"><v>" + edit.number + "</v></c>"
+                : "<c r=\"" + edit.col + rowNumber + "\" s=\"" + style + "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" +
+                    attendanceXmlEscape(edit.text) + "</t></is></c>";
 
             if (existing) {
                 existing.xml = cellXml;
@@ -10029,6 +10031,37 @@ async function buildPrefilledAttendanceTemplate(bytes, info) {
     if (info.session) edits.set(2, [{ col: "B", text: info.session }]);
     if (info.term) edits.set(3, [{ col: "B", text: info.term }]);
 
+    /* Roll call date (row 10, one cell per day) and time (row 11, AM and PM). */
+    const DATE_ROW = 10;
+    const TIME_ROW = 11;
+    const dateEdits = new Map();
+    const timeEdits = [];
+    let timesPlaced = 0;
+
+    (info.rollCall || new Map()).forEach(function (record, key) {
+        const column = dayLayout.columns[key];
+        if (!column) return;
+
+        /* The DATE cell is merged across the day's AM and PM columns. */
+        const dayColumn = dayLayout.columns[key.replace(/PM$/, "AM")] || column;
+        if (record.date) dateEdits.set(dayColumn, Date.parse(record.date + "T00:00:00Z") / 86400000 + 25569);
+
+        const time = new Date(record.first || "");
+        if (!isNaN(time.getTime())) {
+            /* Excel stores a time as a fraction of a day (phone's local time). */
+            timeEdits.push({ col: column, number: (time.getHours() * 60 + time.getMinutes()) / 1440 });
+            timesPlaced++;
+        }
+    });
+
+    if (dateEdits.size) {
+        edits.set(DATE_ROW, Array.from(dateEdits, function (entry) {
+            return { col: entry[0], number: entry[1] };
+        }));
+    }
+
+    if (timeEdits.length) edits.set(TIME_ROW, timeEdits);
+
     const students = (info.students || []).slice(0, MAX_STUDENTS);
 
     students.forEach(function (student, index) {
@@ -10091,7 +10124,7 @@ async function buildPrefilledAttendanceTemplate(bytes, info) {
 
     const placed = edited.editedRows.filter(function (row) { return row >= FIRST_STUDENT_ROW; }).length;
 
-    return { bytes: writeAttendanceZip(entries), placed: placed, marksPlaced: marksPlaced };
+    return { bytes: writeAttendanceZip(entries), placed: placed, marksPlaced: marksPlaced, timesPlaced: timesPlaced };
 
 }
 
@@ -10147,6 +10180,19 @@ async function downloadAttendanceTemplate() {
             if (fetched) savedRows = fetched;
         }
 
+        /* Dates and times the database recorded for the roll calls. */
+        let rollCall = new Map();
+        let timesProblem = false;
+
+        if (savedRows.length) {
+            try {
+                rollCall = rollCallColumns(await fetchRollCallData(context));
+            } catch (timeError) {
+                console.error("Attendance roll call times error:", timeError);
+                timesProblem = true;
+            }
+        }
+
         const savedLookup = buildAttendanceLookup(savedRows);
         const usedSaved = new Set();
 
@@ -10195,7 +10241,8 @@ async function downloadAttendanceTemplate() {
                 const result = await buildPrefilledAttendanceTemplate(bytes, {
                     session: context.session || "",
                     term: context.term || "",
-                    students: templateStudents
+                    students: templateStudents,
+                    rollCall: rollCall
                 });
 
                 outputBytes = result.bytes;
@@ -10261,6 +10308,10 @@ async function downloadAttendanceTemplate() {
             message += " The marks saved on earlier days are already filled in - just add the new days.";
         } else if (savedMarkCount > 0) {
             message += " Note: the saved marks could not be placed because the DAY columns were not found in the template.";
+        }
+
+        if (timesProblem) {
+            message += " Note: the roll call dates and times could not be loaded, so those cells are blank.";
         }
 
         setAttendanceStatus(message);
