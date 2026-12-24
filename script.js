@@ -3956,13 +3956,13 @@ async function loadSchoolProfile(authUserId) {
 
 async function syncSchoolProfile(force) {
 
-    if (staffContext || !currentUserId) return;
-    if (!schoolProfileLoaded && !force) return;
+    if (staffContext || !currentUserId) return { skipped: true };
+    if (!schoolProfileLoaded && !force) return { skipped: true };
 
     const payload = buildSchoolProfilePayload();
     const json = JSON.stringify(payload);
 
-    if (json === lastSyncedProfileJson) return;
+    if (json === lastSyncedProfileJson) return { error: null };
 
     const row = Object.assign(
         {
@@ -3973,16 +3973,21 @@ async function syncSchoolProfile(force) {
         payload
     );
 
-    const { error } = await supabaseClient
+    const { data, error } = await supabaseClient
         .from(SCHOOL_PROFILE_TABLE)
-        .upsert(row, { onConflict: "website_id,owner_user_id" });
+        .upsert(row, { onConflict: "website_id,owner_user_id" })
+        .select("school_name")
+        .maybeSingle();
 
     if (error) {
         console.error("School profile save error:", error);
-        return;
+        return { error: error };
     }
 
     lastSyncedProfileJson = json;
+
+    /* The name the database actually kept. */
+    return { error: null, savedName: data ? data.school_name : null };
 
 }
 
@@ -6912,7 +6917,88 @@ function loadSchoolInformation() {
    SAVE SCHOOL INFORMATION
    ========================================================= */
 
-function saveSchoolInformation() {
+const SCHOOL_NAME_LOCKED_MESSAGE =
+    "The school name can no longer be changed because the modification limit has been reached. " +
+    "Please contact the admin.";
+
+function isSchoolNameLockError(error) {
+    return !!error && (
+        error.code === "P0001" ||
+        /school.?name|locked|limit reached|contact.*admin/i.test(String(error.message || ""))
+    );
+}
+
+function lastServerSchoolName() {
+    try {
+        return JSON.parse(lastSyncedProfileJson).school_name || "";
+    } catch (error) {
+        return "";
+    }
+}
+
+function restoreSchoolName(name) {
+    reportSettings.schoolName = name || DEFAULT_REPORT_SETTINGS.schoolName;
+    if (schoolNameInput) schoolNameInput.value = reportSettings.schoolName;
+}
+
+/* Returns { ok, message }. */
+async function saveSchoolProfileToServer(previousName) {
+
+    if (schoolProfileSyncTimer) {
+        clearTimeout(schoolProfileSyncTimer);
+        schoolProfileSyncTimer = null;
+    }
+
+    const requestedName = reportSettings.schoolName;
+    const result = await syncSchoolProfile(false);
+
+    if (result.skipped) {
+        return staffContext
+            ? { ok: true, message: "\u2713 School information saved successfully." }
+            : { ok: false, message: "Saved on this device only. Check your connection, refresh and save again." };
+    }
+
+    /* The database refused the save. */
+    if (result.error) {
+
+        if (!isSchoolNameLockError(result.error)) {
+            return {
+                ok: false,
+                message: "Saved on this device, but not online: " + (result.error.message || "please try again.")
+            };
+        }
+
+        const reason = result.error.code === "P0001" && result.error.message
+            ? result.error.message
+            : SCHOOL_NAME_LOCKED_MESSAGE;
+
+        /* Put the old name back so the other changes can still be saved. */
+        restoreSchoolName(previousName);
+        saveAppData();
+
+        const retry = await syncSchoolProfile(false);
+
+        return {
+            ok: false,
+            locked: true,
+            message: reason + (retry.error || requestedName === previousName ? "" : " Your other changes were saved.")
+        };
+
+    }
+
+    /* The database accepted the save but kept the old name. */
+    if (result.savedName !== null && result.savedName !== undefined && result.savedName !== requestedName) {
+        restoreSchoolName(result.savedName);
+        lastSyncedProfileJson = JSON.stringify(buildSchoolProfilePayload());
+        saveAppData();
+        return { ok: false, locked: true, message: SCHOOL_NAME_LOCKED_MESSAGE + " Your other changes were saved." };
+    }
+
+    return { ok: true, message: "\u2713 School information saved successfully." };
+
+}
+
+async function saveSchoolInformation() {
 
     /* Marking & Grading: stop here when the form has a problem. */
     if (!applyMarkingSettingsFromForm()) return;
@@ -6945,6 +7031,8 @@ function saveSchoolInformation() {
     });
 
 
+    const previousName = lastServerSchoolName() || reportSettings.schoolName;
+
     reportSettings.schoolName =
         schoolName ||
         "YOUR SCHOOL NAME";
@@ -6957,32 +7045,32 @@ function saveSchoolInformation() {
 
     saveAppData();
 
+    const show = function (text) {
+        if (schoolInformationStatus) schoolInformationStatus.textContent = text;
+    };
 
-    if (
-        schoolInformationStatus
-    ) {
+    show("Saving\u2026");
+    if (saveSchoolInformationButton) saveSchoolInformationButton.disabled = true;
 
-        schoolInformationStatus.textContent =
-            "✓ School information saved successfully.";
+    let outcome;
 
+    try {
+        outcome = await saveSchoolProfileToServer(previousName);
+    } catch (error) {
+        console.error("School information save error:", error);
+        outcome = { ok: false, message: "Saved on this device, but not online. Please try again." };
+    } finally {
+        if (saveSchoolInformationButton) saveSchoolInformationButton.disabled = false;
     }
 
+    show(outcome.message);
 
-    setTimeout(
-        function () {
+    if (outcome.locked) alert(outcome.message);
 
-            if (
-                schoolInformationStatus
-            ) {
-
-                schoolInformationStatus.textContent =
-                    "";
-
-            }
-
-        },
-        3000
-    );
+    /* Problems stay on screen; only the success message clears itself. */
+    if (outcome.ok) {
+        setTimeout(function () { show(""); }, 3000);
+    }
 
 }
 
@@ -10459,6 +10547,7 @@ async function openManualAttendance() {
         return;
     }
 
+    closeRollCall();
     setAttendanceStatus("\u23F3 Loading students\u2026");
 
     try {
@@ -10649,6 +10738,536 @@ async function saveManualAttendance() {
 
 }
 
+/* ---------- online roll call (morning / afternoon, time-stamped) ----------
+   A roll call is saved into the same "marks" the Excel template uses, so the
+   next template download already shows it. The column is the weekday of the
+   date (Monday = DAY1 ... Friday = DAY5) under the chosen week.
+   "mark_times" keeps, for every mark taken here, the date it was for and the
+   server time it was recorded, e.g.
+   { "W2_1AM": { "d": "2026-01-12", "at": "2026-01-12T07:05:11+00:00" } }. */
+
+const ROLL_CALL_WEEKS = 20;
+const ROLL_CALL_SQL = "attendance_rollcall_migration.sql";
+
+let rollCall = null;
+let rollCallRequest = 0;
+
+function rollCallMarkKey(week, day, period) {
+    return (week > 1 ? "W" + week + "_" : "") + day + period;
+}
+
+function rollCallKeyParts(key) {
+    const match = String(key).match(/^(?:W(\d+)_)?(\d+)(AM|PM)$/);
+    return match ? { week: Number(match[1] || 1), day: Number(match[2]), period: match[3] } : null;
+}
+
+function rollCallToday() {
+    const now = new Date();
+    const two = function (n) { return String(n).padStart(2, "0"); };
+    return now.getFullYear() + "-" + two(now.getMonth() + 1) + "-" + two(now.getDate());
+}
+
+/* 1 = Monday ... 7 = Sunday */
+function rollCallWeekday(date) {
+    return new Date(date + "T12:00:00Z").getUTCDay() || 7;
+}
+
+/* Number of the calendar week (Monday to Sunday), for counting weeks apart. */
+function rollCallCalendarWeek(date) {
+    const days = Math.floor(Date.parse(date + "T12:00:00Z") / 86400000);
+    return Math.floor((days + 3) / 7);
+}
+
+function formatRollCallTime(iso) {
+    const time = new Date(iso);
+    if (!iso || isNaN(time.getTime())) return "";
+    return time.toLocaleString(undefined, {
+        day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit"
+    });
+}
+
+/* Every column that has marks, with the date and times recorded for it. */
+function rollCallColumns(rows) {
+
+    const columns = new Map();
+
+    rows.forEach(function (row) {
+        Object.keys(row.marks || {}).forEach(function (key) {
+
+            if (!columns.has(key)) columns.set(key, { date: "", first: "", last: "", present: 0, marked: 0 });
+
+            const column = columns.get(key);
+            column.marked++;
+            if (row.marks[key] === "P" || row.marks[key] === "L") column.present++;
+
+            const stamp = (row.times || {})[key];
+            if (!stamp) return;
+            if (stamp.d) column.date = stamp.d;
+            if (stamp.at) {
+                if (!column.first || Date.parse(stamp.at) < Date.parse(column.first)) column.first = stamp.at;
+                if (!column.last || Date.parse(stamp.at) > Date.parse(column.last)) column.last = stamp.at;
+            }
+
+        });
+    });
+
+    return columns;
+
+}
+
+/* Which week a date belongs to. "fixed" = that date already has a roll call. */
+function rollCallWeekForDate(columns, date) {
+
+    const day = rollCallWeekday(date);
+    const thisWeek = rollCallCalendarWeek(date);
+    let nearest = null;
+
+    for (const [key, column] of columns) {
+
+        const parts = rollCallKeyParts(key);
+        if (!parts || !column.date) continue;
+
+        if (column.date === date) return { week: parts.week, fixed: true };
+
+        const gap = thisWeek - rollCallCalendarWeek(column.date);
+        if (!nearest || Math.abs(gap) < Math.abs(nearest.gap)) nearest = { gap: gap, week: parts.week };
+
+    }
+
+    if (nearest) {
+        return { week: Math.min(ROLL_CALL_WEEKS, Math.max(1, nearest.week + nearest.gap)), fixed: false };
+    }
+
+    /* Nothing dated yet: carry on after whatever came from the Excel template. */
+    let latest = 1;
+    columns.forEach(function (column, key) {
+        const parts = rollCallKeyParts(key);
+        if (parts && parts.week > latest) latest = parts.week;
+    });
+
+    const used = columns.has(rollCallMarkKey(latest, day, "AM")) && columns.has(rollCallMarkKey(latest, day, "PM"));
+    const laterDayUsed = Array.from(columns.keys()).some(function (key) {
+        const parts = rollCallKeyParts(key);
+        return parts && parts.week === latest && parts.day > day;
+    });
+
+    return { week: Math.min(ROLL_CALL_WEEKS, used || laterDayUsed ? latest + 1 : latest), fixed: false };
+
+}
+
+/* Saved attendance plus the time stamps. Throws with a readable message. */
+async function fetchRollCallData(context) {
+
+    const rows = await fetchAttendanceRows(context.className, context.session, context.term);
+    if (rows === null) throw new Error("Could not load the saved attendance." + attendanceDatabaseHint({ code: "42P01" }));
+
+    const result = await supabaseClient
+        .from(ATTENDANCE_TABLE)
+        .select("match_key, mark_times")
+        .eq("owner_user_id", currentUserId)
+        .eq("website_id", WEBSITE_ID)
+        .eq("class_name", context.className)
+        .eq("session", context.session)
+        .eq("term", context.term)
+        .range(0, 1999);
+
+    if (attendanceMarksColumnMissing || (result.error && /mark_times/i.test(String(result.error.message || "")))) {
+        throw new Error("Online roll call is not set up yet. Run " + ROLL_CALL_SQL +
+            " in the Supabase SQL Editor, then refresh this page.");
+    }
+
+    if (result.error) throw new Error(result.error.message || "Could not load the roll call times.");
+
+    const times = new Map((result.data || []).map(function (row) { return [row.match_key, row.mark_times || {}]; }));
+
+    rows.forEach(function (row) { row.times = times.get(row.match_key) || {}; });
+
+    return rows;
+
+}
+
+function closeRollCall() {
+    rollCallRequest++;
+    const box = document.getElementById("rollCall");
+    if (box) box.innerHTML = "";
+    rollCall = null;
+}
+
+/* choice = { date, period, week } - anything left out is worked out. */
+async function openRollCall(choice) {
+
+    const context = getWorkflowContext(true);
+    const box = document.getElementById("rollCall");
+    if (!context || !box) return false;
+
+    if (!currentUserId) {
+        setAttendanceStatus("\u274C Please sign in first.", true);
+        return false;
+    }
+
+    closeManualAttendance();
+
+    const request = ++rollCallRequest;
+    const date = (choice && choice.date) || rollCallToday();
+    const period = (choice && choice.period) || (new Date().getHours() < 12 ? "AM" : "PM");
+
+    setAttendanceStatus("\u23F3 Loading the roll call\u2026");
+
+    try {
+
+        const roster = await fetchClassRoster(context.className, context.session);
+        if (rosterFetchFailed) throw new Error("Could not load the class. Please try again.");
+
+        const saved = await fetchRollCallData(context);
+
+        /* A newer request, or a change of class / term, replaces this one. */
+        if (request !== rollCallRequest) return false;
+        if (manualAttendanceKey(context) !== manualAttendanceKey(getWorkflowContext(false))) return false;
+
+        const lookup = buildAttendanceLookup(saved);
+        const used = new Set();
+
+        const students = roster.map(function (student) {
+            const record = findAttendanceRecord(lookup, {
+                "Admission No": student.admission_no,
+                "Student Name": student.student_name
+            });
+            if (record) used.add(record);
+            return { student: student, record: record };
+        });
+
+        saved.forEach(function (record) {
+            if (!used.has(record)) students.push({ student: record, record: record });
+        });
+
+        if (students.length === 0) throw new Error("No students yet. Add the class list in Step 1A first.");
+
+        const columns = rollCallColumns(saved);
+        const day = rollCallWeekday(date);
+        const weekend = day > 5;
+
+        const suggested = rollCallWeekForDate(columns, date);
+        const week = suggested.fixed ? suggested.week : ((choice && choice.week) || suggested.week);
+        const key = rollCallMarkKey(week, day, period);
+        const column = weekend ? null : columns.get(key);
+        const clash = column && column.date && column.date !== date;
+
+        rollCall = { context: context, students: students, date: date, period: period, week: week, key: key };
+
+        let note;
+
+        if (weekend) {
+            note = "That date is a weekend. The register only has Monday to Friday.";
+        } else if (clash) {
+            note = "Week " + week + " already holds the " + column.date + " roll call for this weekday. Choose another week.";
+        } else if (column && column.date) {
+            note = "Taken " + formatRollCallTime(column.first) +
+                (column.last !== column.first ? " (last changed " + formatRollCallTime(column.last) + ")" : "") +
+                ". You can correct it and save again.";
+        } else if (column) {
+            note = "This column already has marks from the Excel template. Saving will update them.";
+        } else {
+            note = "Not taken yet.";
+        }
+
+        /* The other session of the same day, offered for copying. */
+        const otherPeriod = period === "AM" ? "PM" : "AM";
+        const otherName = otherPeriod === "AM" ? "Morning" : "Afternoon";
+        const otherKey = rollCallMarkKey(week, day, otherPeriod);
+        const otherColumn = weekend ? null : columns.get(otherKey);
+        const canCopy = !!otherColumn && (!otherColumn.date || otherColumn.date === date);
+
+        let weekOptions = "";
+        for (let n = 1; n <= ROLL_CALL_WEEKS; n++) {
+            weekOptions += '<option value="' + n + '"' + (n === week ? " selected" : "") + ">Week " + n + "</option>";
+        }
+
+        const cell = "border-bottom:1px solid #ccc;padding:6px 4px;";
+
+        let html =
+            '<div class="attendance-row">' +
+            '<label>Date <input type="date" data-roll="date" value="' + date + '" max="' + rollCallToday() + '"></label>' +
+            '<label>Session <select data-roll="period">' +
+            '<option value="AM"' + (period === "AM" ? " selected" : "") + ">Morning (AM)</option>" +
+            '<option value="PM"' + (period === "PM" ? " selected" : "") + ">Afternoon (PM)</option></select></label>" +
+            '<label>Term week <select data-roll="week"' + (suggested.fixed ? " disabled" : "") + ">" + weekOptions + "</select></label>" +
+            "</div><p>" + escapeHTML(note) + "</p>";
+
+        if (!weekend && !clash) {
+
+            html +=
+                '<div class="attendance-row"><button type="button" id="rollCallAllPresent">Mark all present</button>' +
+                (canCopy ? '<button type="button" id="rollCallCopy">Copy from ' + otherName + "</button>" : "") +
+                "</div>" +
+                '<table style="width:100%;border-collapse:collapse;">' +
+                students.map(function (row, i) {
+                    const current = row.record ? row.record.marks[key] : "";
+                    return '<tr data-student="' + i + '"><td style="' + cell + '">' + escapeHTML(row.student.student_name) + "</td>" +
+                        '<td style="' + cell + 'white-space:nowrap;text-align:right;">' +
+                        ["P", "L", "A", "E"].map(function (mark) {
+                            return '<label style="display:inline-block;margin-left:10px;">' +
+                                '<input type="radio" name="rollCall' + i + '" value="' + mark + '"' +
+                                (current === mark ? " checked" : "") + "> " + mark + "</label>";
+                        }).join("") + "</td></tr>";
+                }).join("") +
+                "</table>" +
+                "<p>P = present, L = late, A = absent, E = excused</p>" +
+                '<div class="attendance-row"><button type="button" id="saveRollCall">Save Roll Call</button></div>';
+
+        }
+
+        const log = Array.from(columns, function (item) {
+            return { entry: item[1], period: rollCallKeyParts(item[0]).period };
+        }).filter(function (item) {
+            return item.entry.date;
+        }).sort(function (a, b) {
+            return (b.entry.date + b.period).localeCompare(a.entry.date + a.period);
+        });
+
+        if (log.length > 0) {
+            html +=
+                "<details><summary><strong>Roll calls taken online (" + log.length + ")</strong></summary>" +
+                '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;text-align:left;">' +
+                "<tr><th>Date</th><th>Session</th><th>Present</th><th>Recorded at</th></tr>" +
+                log.map(function (item) {
+                    return '<tr><td style="' + cell + '">' + escapeHTML(item.entry.date) + "</td>" +
+                        '<td style="' + cell + '">' + (item.period === "AM" ? "Morning" : "Afternoon") + "</td>" +
+                        '<td style="' + cell + '">' + item.entry.present + " / " + item.entry.marked + "</td>" +
+                        '<td style="' + cell + '">' + escapeHTML(formatRollCallTime(item.entry.first)) +
+                        (item.entry.last !== item.entry.first
+                            ? "<br><small>changed " + escapeHTML(formatRollCallTime(item.entry.last)) + "</small>"
+                            : "") +
+                        "</td></tr>";
+                }).join("") +
+                "</table></div></details>";
+        }
+
+        box.innerHTML = html;
+
+        const upload = document.getElementById("uploadAttendanceButton");
+        const save = document.getElementById("saveRollCall");
+        const all = document.getElementById("rollCallAllPresent");
+
+        if (save) {
+            if (upload) save.className = upload.className;
+            save.addEventListener("click", saveRollCall);
+        }
+
+        if (all) {
+            if (upload) all.className = upload.className;
+            all.addEventListener("click", function () {
+                /* Only fills the blanks, so anyone already marked stays as marked. */
+                box.querySelectorAll("tr[data-student]").forEach(function (tr) {
+                    if (!tr.querySelector("input:checked")) tr.querySelector('input[value="P"]').checked = true;
+                });
+            });
+        }
+
+        const copy = document.getElementById("rollCallCopy");
+
+        if (copy) {
+            if (upload) copy.className = upload.className;
+            copy.addEventListener("click", function () {
+                let copied = 0;
+                let blank = 0;
+                box.querySelectorAll("tr[data-student]").forEach(function (tr) {
+                    const record = students[Number(tr.getAttribute("data-student"))].record;
+                    const mark = record && record.marks[otherKey];
+                    if (mark) {
+                        tr.querySelector('input[value="' + mark + '"]').checked = true;
+                        copied++;
+                    } else if (!tr.querySelector("input:checked")) {
+                        blank++;
+                    }
+                });
+                setAttendanceStatus("Copied " + copied + " mark(s) from the " + otherName.toLowerCase() +
+                    " roll call." + (blank ? " " + blank + " student(s) still need a mark." : "") +
+                    " Check them, then press Save Roll Call.");
+            });
+        }
+
+        setAttendanceStatus("");
+        return true;
+
+    } catch (error) {
+
+        console.error("Roll call error:", error);
+        if (request === rollCallRequest) {
+            box.innerHTML = "";
+            rollCall = null;
+            setAttendanceStatus("\u274C " + (error.message || "Could not open the roll call."), true);
+        }
+        return false;
+
+    }
+
+}
+
+/* Date, session or week was changed: show that roll call. */
+function handleRollCallChoice(event) {
+
+    const field = event.target.getAttribute("data-roll");
+    if (!field || !rollCall) return;
+
+    const choice = { date: rollCall.date, period: rollCall.period, week: rollCall.week };
+
+    if (field === "date") {
+        choice.date = event.target.value || rollCallToday();
+        if (choice.date > rollCallToday()) choice.date = rollCallToday();
+        choice.week = 0;
+    } else if (field === "period") {
+        choice.period = event.target.value;
+    } else {
+        choice.week = Number(event.target.value);
+    }
+
+    openRollCall(choice);
+
+}
+
+async function saveRollCall() {
+
+    const state = rollCall;
+    const box = document.getElementById("rollCall");
+    if (!state || !box) return;
+
+    const context = state.context;
+
+    if (manualAttendanceKey(context) !== manualAttendanceKey(getWorkflowContext(false))) {
+        closeRollCall();
+        setAttendanceStatus("\u274C The class or term changed. Please open the roll call again.", true);
+        return;
+    }
+
+    const marked = [];
+    const unmarked = [];
+
+    box.querySelectorAll("tr[data-student]").forEach(function (tr) {
+        const row = state.students[Number(tr.getAttribute("data-student"))];
+        const checked = tr.querySelector("input:checked");
+        if (!checked) {
+            unmarked.push(row.student.student_name);
+            return;
+        }
+        const source = row.record || row.student;
+        marked.push({
+            admission_no: source.admission_no || "",
+            student_name: source.student_name,
+            match_key: (row.record && row.record.match_key) || computeMatchKey(source.admission_no, source.student_name),
+            marks: { [state.key]: checked.value }
+        });
+    });
+
+    if (unmarked.length > 0) {
+        setAttendanceStatus("\u274C Mark every student first. Still blank: " + unmarked.slice(0, 5).join(", ") +
+            (unmarked.length > 5 ? " and " + (unmarked.length - 5) + " more" : "") + ".", true);
+        return;
+    }
+
+    const button = document.getElementById("saveRollCall");
+    button.disabled = true;
+    setAttendanceStatus("\u23F3 Saving the roll call\u2026");
+
+    try {
+
+        /* Loaded again, in case someone else saved while this list was open. */
+        const saved = await fetchRollCallData(context);
+        const column = rollCallColumns(saved).get(state.key);
+
+        if (column && column.date && column.date !== state.date) {
+            throw new Error("Week " + state.week + " was just used for " + column.date + ". Open the roll call again.");
+        }
+
+        const byHand = saved.some(function (row) {
+            return Object.keys(row.marks).length === 0 && row.days_opened > 0;
+        });
+
+        if (byHand && !confirm(
+            "Totals were typed in by hand for this term. Roll calls are counted from the daily marks, " +
+            "so those totals will be replaced.\n\nContinue?"
+        )) {
+            setAttendanceStatus("Roll call not saved.");
+            button.disabled = false;
+            return;
+        }
+
+        /* Students with saved attendance but not in this list still need the new "days opened". */
+        const listed = new Set(marked.map(function (s) { return s.match_key; }));
+        saved.forEach(function (row) {
+            if (!listed.has(row.match_key)) {
+                marked.push({
+                    admission_no: row.admission_no,
+                    student_name: row.student_name,
+                    match_key: row.match_key,
+                    marks: {}
+                });
+            }
+        });
+
+        const newMarks = new Map(marked.map(function (s) { return [s.match_key, s.marks[state.key]]; }));
+
+        mergeAttendanceWithSaved(marked, saved);
+
+        const savedByKey = new Map(saved.map(function (row) { return [row.match_key, row]; }));
+        const now = new Date().toISOString();
+
+        const payload = marked.map(function (student) {
+
+            const record = savedByKey.get(student.match_key);
+            const times = Object.assign({}, record ? record.times : {});
+            const mark = newMarks.get(student.match_key);
+            const old = times[state.key];
+
+            /* A new or changed mark gets "at: null"; the database stamps it with its own clock. */
+            if (mark && !(old && old.d === state.date && record.marks[state.key] === mark)) {
+                times[state.key] = { d: state.date, at: null };
+            }
+
+            return {
+                owner_user_id: currentUserId,
+                website_id: WEBSITE_ID,
+                class_name: context.className,
+                session: context.session,
+                term: context.term,
+                admission_no: student.admission_no,
+                student_name: student.student_name,
+                match_key: student.match_key,
+                days_present: student.days_present,
+                days_opened: student.days_opened,
+                marks: student.marks,
+                mark_times: times,
+                updated_at: now
+            };
+
+        });
+
+        const result = await supabaseClient
+            .from(ATTENDANCE_TABLE)
+            .upsert(payload, { onConflict: "owner_user_id,website_id,class_name,session,term,match_key" });
+
+        if (result.error) {
+            throw new Error((result.error.message || "Could not save the roll call.") + attendanceDatabaseHint(result.error));
+        }
+
+        attendanceCache.clear();
+        refreshAttendanceSummary();
+
+        const done = (state.period === "AM" ? "Morning" : "Afternoon") + " roll call for " + state.date +
+            " saved (" + newMarks.size + " students).";
+
+        await openRollCall({ date: state.date, period: state.period, week: state.week });
+        setAttendanceStatus("\u2705 " + done);
+
+    } catch (error) {
+
+        console.error("Roll call save error:", error);
+        setAttendanceStatus("\u274C " + (error.message || "Could not save the roll call."), true);
+        button.disabled = false;
+
+    }
+
+}
+
 /* ---------- what is already saved ---------- */
 
 async function refreshAttendanceSummary() {
@@ -10661,6 +11280,10 @@ async function refreshAttendanceSummary() {
 
         if (manualAttendance && manualAttendanceKey(manualAttendance.context) !== manualAttendanceKey(context)) {
             closeManualAttendance();
+        }
+
+        if (rollCall && manualAttendanceKey(rollCall.context) !== manualAttendanceKey(context)) {
+            closeRollCall();
         }
 
         if (!context || !context.className || !context.session || !context.term || !currentUserId) {
@@ -10776,17 +11399,20 @@ function initializeAttendanceSection() {
             "</style>" +
             "<" + headingTag + ">Attendance</" + headingTag + ">" +
             "<p class=\"context-banner\" style=\"font-weight:600;\"></p>" +
-            "<p>Download the attendance template, mark <strong>P</strong> (present), <strong>L</strong> (late), " +
+            "<p>Take the roll call here, or download the attendance template: mark <strong>P</strong> (present), <strong>L</strong> (late), " +
             "<strong>A</strong> (absent) or <strong>E</strong> (excused) for each morning and afternoon roll call, " +
-            "then upload it. Each student's <strong>total days present</strong> and the <strong>total days school " +
+            "and upload it. Each student's <strong>total days present</strong> and the <strong>total days school " +
             "opened</strong> are saved and printed in the Attendance box of every report for the selected " +
             "Class, Session and Term.</p>" +
+            "<div class=\"attendance-row\"><button type=\"button\" id=\"openRollCall\">" +
+            "Take Roll Call (Morning / Afternoon)</button></div>" +
+            "<div id=\"rollCall\"></div>" +
             "<div class=\"attendance-row\"><button type=\"button\" id=\"downloadAttendanceTemplate\">" +
             "Download Attendance Template</button></div>" +
             "<div class=\"attendance-row\"><input type=\"file\" id=\"attendanceFile\" accept=\".xlsx,.xls\">" +
             "<button type=\"button\" id=\"uploadAttendanceButton\">Upload Attendance</button></div>" +
             "<div class=\"attendance-row\"><button type=\"button\" id=\"openManualAttendance\">" +
-            "Enter Attendance Online</button></div>" +
+            "Enter Term Totals by Hand</button></div>" +
             "<div id=\"manualAttendance\"></div>" +
             "<p id=\"attendanceStatus\" role=\"status\" style=\"min-height:1.2em;font-weight:600;\"></p>" +
             "<div id=\"attendanceSummary\"></div>";
@@ -10831,6 +11457,13 @@ function initializeAttendanceSection() {
             if (tr) refreshManualRow(tr, typed);
             else this.querySelectorAll("tr[data-row]").forEach(function (row) { refreshManualRow(row, "present"); });
         });
+    }
+
+    const rollCallButton = document.getElementById("openRollCall");
+    if (rollCallButton) {
+        if (attendanceUploadButton) rollCallButton.className = attendanceUploadButton.className;
+        rollCallButton.addEventListener("click", function () { openRollCall(); });
+        document.getElementById("rollCall").addEventListener("change", handleRollCallChoice);
     }
 
     if (attendanceFileInput) {
