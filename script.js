@@ -8494,9 +8494,69 @@ function saveAcademicContext() {
 
 /* Runs whenever Session, Term or Class changes (and after the class
    list of Step 0 is (re)loaded). */
+/* Session / Term / Class selectors inside Student Attendance (mirrors Step 1A). */
+function syncAttendanceContextSelectors() {
+    mirrorSelectOptions(academicSessionSelect, document.getElementById("attendanceSessionSelect"));
+    mirrorSelectOptions(academicTermSelect, document.getElementById("attendanceTermSelect"));
+    mirrorSelectOptions(classNameInput, document.getElementById("attendanceClassSelect"));
+}
+
+function initializeAttendanceContextSelectors() {
+
+    const anchor =
+        document.querySelector("#attendanceSection .context-banner") ||
+        document.getElementById("openRollCall");
+    if (!anchor || document.getElementById("attendanceContextRow")) return;
+
+    const row = document.createElement("div");
+    row.id = "attendanceContextRow";
+    row.style.cssText = "display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px;";
+
+    [
+        ["Session", "Academic Session", academicSessionSelect],
+        ["Term", "Term", academicTermSelect],
+        ["Class", "Class", classNameInput]
+    ].forEach(function (item) {
+        const label = document.createElement("label");
+        label.style.cssText =
+            "display:flex;flex-direction:column;gap:3px;font-weight:600;font-size:13px;flex:1;min-width:140px;";
+        label.textContent = item[1];
+
+        const select = document.createElement("select");
+        select.id = "attendance" + item[0] + "Select";
+        select.addEventListener("change", function () {
+            if (!elementExists(item[2])) return;
+            item[2].value = select.value;
+            onClassContextChanged();
+        });
+
+        label.appendChild(select);
+        row.appendChild(label);
+
+        /* Classes and sessions load later, so follow the original list. */
+        if (elementExists(item[2])) {
+            new MutationObserver(syncAttendanceContextSelectors)
+                .observe(item[2], { childList: true, subtree: true });
+        }
+    });
+
+    anchor.insertAdjacentElement("beforebegin", row);
+    syncAttendanceContextSelectors();
+
+    /* Show the parent PIN tools inside Student Attendance. */
+    const pinPanel = document.getElementById("attendancePinSection");
+    const attendance = document.getElementById("attendanceSection");
+    if (pinPanel && attendance) {
+        pinPanel.classList.remove("card");
+        attendance.appendChild(pinPanel);
+    }
+
+}
+
 function onClassContextChanged() {
     syncStep1bContextSelectors();
     syncStep2ContextSelectors();
+    syncAttendanceContextSelectors();
     refreshFormMasterSubjects();
     populateSubjectTemplateSelect();
     updateContextBanners();
@@ -8608,6 +8668,7 @@ function initializeAcademicWorkflow() {
     updateContextBanners();
 
     initializeAttendanceSection();
+    initializeAttendanceContextSelectors();
 
 }
 
@@ -24453,4 +24514,104 @@ function feesNoticeHtml(info, headingHtml) {
     });
     new MutationObserver(sync).observe(manager, { childList: true });
     sync();
+})();
+
+
+/* =========================================================
+   PARENT ATTENDANCE PINS (run attendance_pin_setup.sql first)
+   ========================================================= */
+(function () {
+    const select = document.getElementById("attendancePinClass");
+    const button = document.getElementById("attendancePinButton");
+    const status = document.getElementById("attendancePinStatus");
+    if (!select || !button || !status) return;
+
+    function mine(table, columns) {
+        return supabaseClient.from(table).select(columns)
+            .eq("owner_user_id", currentUserId)
+            .eq("website_id", WEBSITE_ID);
+    }
+
+    function newPin() {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        return Array.from(crypto.getRandomValues(new Uint8Array(10)), function (n) {
+            return chars[n % chars.length];
+        }).join("");
+    }
+
+    function cell(value) {
+        let text = String(value || "");
+        if (/^[=+\-@]/.test(text)) text = "'" + text;
+        return '"' + text.replace(/"/g, '""') + '"';
+    }
+
+    async function loadClasses() {
+        if (!currentUserId || select.options.length > 1) return;
+        const result = await mine(ATTENDANCE_TABLE, "class_name").range(0, 9999);
+        if (result.error || select.options.length > 1) return;
+        new Set(result.data.map(function (r) { return r.class_name; })).forEach(function (name) {
+            select.add(new Option(name, name));
+        });
+    }
+
+    select.addEventListener("focus", loadClasses);
+    select.addEventListener("pointerdown", loadClasses);
+
+    button.addEventListener("click", guardedClick(async function () {
+        const className = select.value;
+        if (!currentUserId || !className) {
+            status.textContent = "Choose a class first.";
+            return;
+        }
+        status.textContent = "Creating PINs…";
+
+        const saved = await mine(ATTENDANCE_TABLE, "match_key, admission_no, student_name")
+            .eq("class_name", className).range(0, 9999);
+        if (saved.error) {
+            status.textContent = "Could not read attendance: " + saved.error.message;
+            return;
+        }
+
+        const students = new Map(saved.data.map(function (r) { return [r.match_key, r]; }));
+        const rows = Array.from(students.values(), function (r) {
+            return {
+                owner_user_id: currentUserId, website_id: WEBSITE_ID, class_name: className,
+                match_key: r.match_key, admission_no: r.admission_no,
+                student_name: r.student_name, pin: newPin()
+            };
+        });
+
+        /* Existing PINs are kept, so printed slips stay valid. */
+        const added = await supabaseClient.from("attendance_pins").upsert(rows, {
+            onConflict: "owner_user_id,website_id,class_name,match_key",
+            ignoreDuplicates: true
+        });
+        const pins = added.error ? added : await mine("attendance_pins", "admission_no, student_name, pin")
+            .eq("class_name", className).order("student_name").range(0, 1999);
+        if (pins.error) {
+            status.textContent = "Could not create PINs: " + pins.error.message;
+            return;
+        }
+
+        const csv = ["Admission No,Student,Attendance PIN"].concat(pins.data.map(function (r) {
+            return [r.admission_no, r.student_name, r.pin].map(cell).join(",");
+        })).join("\r\n");
+        const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
+        status.textContent = pins.data.length + " PINs ready. ";
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "attendance_pins_" + className.replace(/\W+/g, "_") + ".csv";
+        link.textContent = "Download PIN list";
+        if (isNativeApp()) {
+            link.addEventListener("click", function (e) {
+                e.preventDefault();
+                saveFileInApp(url, link.download).catch(function (err) {
+                    status.textContent = "Could not save file: " + err.message;
+                });
+            });
+        }
+        status.appendChild(link);
+    }));
+
+    select.addEventListener("change", function () { status.textContent = ""; });
 })();

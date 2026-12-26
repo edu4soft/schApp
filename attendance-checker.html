@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check attendance</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f2f7f6;color:#14302d;margin:0;padding:20px}
+main{max-width:460px;margin:auto}
+input,button{box-sizing:border-box;width:100%;padding:13px;font-size:16px;border-radius:8px;border:1px solid #9bbab6;margin:6px 0 12px}
+button{background:#0b6b62;color:#fff;border:0;font-weight:600}
+article{background:#fff;border-left:5px solid #0b6b62;padding:12px 16px;margin:12px 0}
+a{color:#0b6b62}
+</style>
+</head>
+<body>
+<main>
+<a href="index.html">Back to home</a>
+<h1>Check attendance</h1>
+<form id="f">
+<label for="s">Admission number or student’s full name</label>
+<input id="s" required>
+<label for="c">Class (optional)</label>
+<input id="c" placeholder="e.g. JSS 1A">
+<label for="p">Attendance PIN from the school</label>
+<input id="p" required autocomplete="off" autocapitalize="characters">
+<button id="b">Check attendance</button>
+</form>
+<div id="out" aria-live="polite"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const db = supabase.createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
+const out = document.getElementById("out");
+function add(tag, text, parent) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  (parent || out).appendChild(el);
+  return el;
+}
+function addWeeks(card, marks, times) {
+  const weeks = new Map();
+  Object.keys(marks).forEach(function (key) {
+    const match = key.match(/^(?:W(\d+)_)?\d+(AM|PM)$/);
+    if (!match) return;
+    const n = Number(match[1] || 1);
+    if (!weeks.has(n)) weeks.set(n, { P: 0, L: 0, A: 0, E: 0, dates: [] });
+    const week = weeks.get(n);
+    week[marks[key]]++;
+    if (times[key] && times[key].d) week.dates.push(times[key].d);
+  });
+  if (!weeks.size) return;
+  const box = add("details", "", card);
+  add("summary", "Weekly record", box);
+  const short = function (d) {
+    return new Date(d + "T12:00:00").toLocaleDateString("en-NG", { day: "numeric", month: "short" });
+  };
+  Array.from(weeks.keys()).sort(function (a, b) { return b - a; }).forEach(function (n) {
+    const w = weeks.get(n);
+    w.dates.sort();
+    const range = w.dates.length ? " (" + short(w.dates[0]) + " to " + short(w.dates[w.dates.length - 1]) + ")" : "";
+    add("p", "Week " + n + range + ": attended " + (w.P + w.L) + " of " + (w.P + w.L + w.A + w.E) +
+      " roll calls. Late " + w.L + ", absent " + w.A + ", excused " + w.E + ".", box);
+  });
+}
+function addDays(card, marks, times) {
+  const words = { P: "Present", L: "Late", A: "Absent", E: "Excused" };
+  const rows = Object.keys(times)
+    .filter(function (key) { return marks[key] && times[key].d; })
+    .map(function (key) { return { d: times[key].d, at: times[key].at, pm: key.endsWith("PM"), mark: marks[key] }; })
+    .sort(function (a, b) { return b.d.localeCompare(a.d) || b.pm - a.pm; });
+  if (!rows.length) return add("p", "No daily dates and times recorded for this term.", card);
+  const box = add("details", "", card);
+  add("summary", "Daily record", box);
+  rows.forEach(function (r) {
+    const day = new Date(r.d + "T12:00:00").toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    const time = r.at ? ", marked " + new Date(r.at).toLocaleString("en-NG", { timeZone: "Africa/Lagos", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+    add("p", day + (r.pm ? " afternoon: " : " morning: ") + words[r.mark] + time, box);
+  });
+}
+document.getElementById("f").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  const button = document.getElementById("b");
+  button.disabled = true;
+  out.textContent = "Checking…";
+  const { data, error } = await db.rpc("check_attendance", {
+    p_website: "ibsongee75",
+    p_student: document.getElementById("s").value,
+    p_pin: document.getElementById("p").value,
+    p_class: document.getElementById("c").value
+  });
+  button.disabled = false;
+  out.textContent = "";
+  if (error) return add("p", "Could not check attendance now. Please try again.");
+  if (!data.length) return add("p", "No record found. Check the details and PIN, or contact the school.");
+  add("h2", data[0].student_name);
+  data.forEach(function (r) {
+    const card = add("article", "");
+    add("strong", r.class_name + ", " + r.term + ", " + r.session, card);
+    const percent = r.days_opened > 0 ? " (" + Math.round(100 * r.days_present / r.days_opened) + "%)" : "";
+    add("p", "Present " + r.days_present + " of " + r.days_opened + " days" + percent, card);
+    addWeeks(card, r.marks || {}, r.mark_times || {});
+    addDays(card, r.marks || {}, r.mark_times || {});
+    add("small", "Last updated " + new Date(r.updated_at).toLocaleDateString("en-NG"), card);
+  });
+});
+</script>
+</body>
+</html>

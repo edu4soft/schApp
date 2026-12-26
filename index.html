@@ -1183,6 +1183,7 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
 
                 <li class="srg-menu-label">Parents &amp; students</li>
                 <li><a href="result-checker.html" class="srg-menu-public">🔎 <span>Check result<small>Enter your details and result PIN</small></span></a></li>
+                <li><a href="attendance-checker.html" class="srg-menu-public">🗓️ <span>Check attendance<small>Enter student details and attendance PIN</small></span></a></li>
                 <li><a href="announcements.html" class="srg-menu-public">📢 <span>School announcements<small>Search your school to see its notices</small></span></a></li>
                 <li class="srg-menu-note">📝 <strong>Admission:</strong> Contact the school for a link to fill the form for admission.</li>
 
@@ -1207,6 +1208,7 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
                 <li class="srg-group-app"><a href="#cumulativeSection">📊 Annual / Cumulative</a></li>
                 <li class="srg-group-app"><a href="#studentPhotosSection">📷 Student pictures</a></li>
                 <li class="srg-group-app"><a href="#srg-step-2">Step 2 &amp; 3: Upload template &amp; generate reports</a></li>
+                <li class="srg-group-app"><a href="#attendanceSection">🔑 Attendance &amp; parent PINs</a></li>
                 <li class="srg-group-app"><a href="#publishResultsSection">🌐 Publish results</a></li>
 
                 <li><a href="https://chat.whatsapp.com/KR3b79MPLMXGmypMBxf2Dc?s=cl&amp;p=a&amp;iam=2" target="_blank" rel="noopener noreferrer" class="srg-menu-public"><svg class="srg-wa-logo" width="20" height="20" viewBox="0 0 32 32" role="img" aria-label="WhatsApp" style="flex:none;vertical-align:middle;"><circle cx="16" cy="16" r="16" fill="#25D366"/><path fill="#fff" d="M16 6.4a9.5 9.5 0 0 0-8.2 14.3l-1.3 4.8 4.9-1.3A9.5 9.5 0 1 0 16 6.4zm0 1.8a7.7 7.7 0 1 1-4 14.3l-.3-.2-2.9.8.8-2.8-.2-.3A7.7 7.7 0 0 1 16 8.2z"/><path fill="#fff" d="M12.7 11.6c-.2-.4-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.1 4.9 4.2 2.4.9 2.9.7 3.4.7s1.7-.7 1.9-1.4c.2-.7.2-1.2.2-1.4-.1-.1-.3-.2-.6-.3l-2-1c-.3-.1-.5-.1-.7.1l-.9 1.1c-.2.2-.3.2-.6.1-.3-.1-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.5-.6c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5z"/></svg> <span>WhatsApp guidance group<small>Join to get help using the app</small></span></a></li>
@@ -1295,6 +1297,11 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
             <a class="srg-portal-card" href="result-checker.html">
                 <strong>🔎 Check result</strong>
                 <span>See your child's published result online. No sign-in needed.</span>
+            </a>
+
+            <a class="srg-portal-card" href="attendance-checker.html">
+                <strong>🗓️ Check attendance</strong>
+                <span>See your child's days present with the PIN from the school. No sign-in needed.</span>
             </a>
 
             <a class="srg-portal-card" href="announcements.html">
@@ -2570,6 +2577,17 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
                  PUBLISH RESULTS ONLINE
             ================================= -->
 
+            <section class="card" id="attendancePinSection">
+                <h2>🔑 Parent attendance PINs</h2>
+                <p>Create a PIN for each student whose attendance has been uploaded. Give each parent only their child's PIN.</p>
+                <div class="selection-area">
+                    <label for="attendancePinClass">Class:</label>
+                    <select id="attendancePinClass"><option value="">-- Select class --</option></select>
+                    <button type="button" id="attendancePinButton">Create PINs</button>
+                </div>
+                <p id="attendancePinStatus" aria-live="polite"></p>
+            </section>
+
             <section
                 class="card"
                 id="publishResultsSection"
@@ -2643,6 +2661,10 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
             <button type="button">
                 🔎 Check Result Online
             </button>
+        </a>
+
+        <a href="attendance-checker.html" target="_blank" style="display: inline-block; text-decoration: none;">
+            <button type="button">🗓️ Check Attendance Online</button>
         </a>
 
         <a
@@ -2783,7 +2805,7 @@ body.srg-staff-mode:not(.srg-role-subject):not(.srg-subject-entry) #srg-step-1b 
   <script src="native-app.js?v=2"></script>
   <script src="drive-backup.js?v=2"></script>
     <script src="offline.js?v=1"></script>
-    <script src="script.js?v=43"></script>
+    <script src="script.js?v=44"></script>
     <script src="offline-login.js?v=1"></script>
   <script src="fees.js?v=3"></script>
     <script src="staff.js?v=1"></script>
