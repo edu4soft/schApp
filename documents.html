@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School documents</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFDF8;color:#1B2A4A;font:16px/1.5 'Public Sans',sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1,h2{font-family:Fraunces,serif;margin:20px 0 8px}
+input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:4px 0;border:1px solid #D8CBA0;border-radius:6px;background:#fff;color:inherit}
+button{background:#24413A;color:#fff;font-weight:600}
+[hidden]{display:none!important}
+article{border-bottom:2px solid #D8CBA0;padding:14px 0}
+article a{color:inherit;font-weight:600}
+.stamp{display:inline-block;border:2px solid;border-radius:4px;padding:0 8px;font-weight:600;transform:rotate(-3deg)}
+.Approved{color:#24413A}.Needs{color:#AE2E1F}.Submitted{color:#4A4636}
+label input{width:auto;margin-right:8px}
+</style>
+</head>
+<body>
+<main>
+<a href="index.html">Back to home</a>
+<h1>School documents</h1>
+<p id="msg" role="status">Loading…</p>
+<div id="app" hidden>
+  <h2>Add a document</h2>
+  <select id="kind"><option>Lesson plan</option><option>Lesson note</option></select>
+  <input id="title" placeholder="Topic or title">
+  <div id="lesson"><input id="cls" placeholder="Class, e.g. JSS 1"><input id="subject" placeholder="Subject"><input id="week" type="number" min="1" placeholder="Week"></div>
+  <input id="file" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/*">
+  <textarea id="text" rows="8" placeholder="Or type it here instead of choosing a file"></textarea>
+  <button id="send">Upload document</button>
+  <h2>Records</h2>
+  <input id="search" placeholder="Search title, teacher, class or subject">
+  <div id="list"></div>
+  <div id="admins" hidden><h2>Who is an admin</h2><p>Admins see all documents and review lessons.</p><div id="staff"></div></div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwsNMhuFoxNiPB9lleT6Wcyt92epA8m-02CoXTedvAnEbkdy8stR0oxXjj4XWOnCt9xfA/exec';
+const SITE = 'ibsongee75';
+const db = supabase.createClient('https://wnljqdlrliwlfqcynpeb.supabase.co', 'sb_publishable_P7LXTRHNsptEyWoQEWjetA_vG3MPk5E');
+const $ = id => document.getElementById(id);
+const say = t => { $('msg').textContent = t; $('msg').scrollIntoView({ block: 'nearest' }); };
+const el = (tag, text, parent) => { const n = document.createElement(tag); n.textContent = text; parent.appendChild(n); return n; };
+let owner, manager, docs = [];
+
+async function start() {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) return say('Log in on the home page first, then open this page again.');
+  const uid = session.user.id;
+  const { data: rows, error } = await db.from('school_staff').select('owner_user_id,status,is_doc_admin')
+    .eq('staff_user_id', uid).eq('website_id', SITE);
+  if (error) return say(error.message);
+  const me = rows.find(r => r.status === 'approved');
+  if (rows.length && !me) return say('Your staff account has not been approved yet.');
+  owner = me ? me.owner_user_id : uid;
+  manager = !me || me.is_doc_admin;
+  if (manager) el('option', 'School document', $('kind'));
+  $('app').hidden = false;
+  say('');
+  if (!me) loadStaff();
+  load();
+}
+
+async function load() {
+  const { data, error } = await db.from('school_docs').select('*')
+    .eq('owner_user_id', owner).eq('website_id', SITE).order('created_at', { ascending: false });
+  if (error) return say(error.message);
+  docs = data;
+  draw();
+}
+
+function draw() {
+  const q = $('search').value.toLowerCase();
+  $('list').textContent = '';
+  const found = docs.filter(d => [d.title, d.uploader_name, d.class_name, d.subject, d.kind].join(' ').toLowerCase().includes(q));
+  if (!found.length) el('p', 'No documents here yet.', $('list'));
+  found.forEach(d => {
+    const a = el('article', '', $('list'));
+    const link = el('a', d.title, a);
+    link.href = d.drive_link; link.target = '_blank'; link.rel = 'noopener';
+    el('div', [d.kind, d.class_name, d.subject, d.week && 'Week ' + d.week, d.uploader_name,
+      new Date(d.created_at).toLocaleDateString('en-GB')].filter(Boolean).join(', '), a);
+    if (d.kind === 'School document') return;
+    el('span', d.status, a).className = 'stamp ' + d.status.split(' ')[0];
+    if (d.comment) el('p', 'Comment: ' + d.comment, a);
+    if (!manager) return;
+    const note = el('input', '', a);
+    note.placeholder = 'Comment for the teacher'; note.value = d.comment || '';
+    ['Approved', 'Needs changes'].forEach(status => {
+      el('button', status === 'Approved' ? 'Approve' : 'Ask for changes', a).onclick = async () => {
+        const { error } = await db.from('school_docs').update({ status, comment: note.value || null }).eq('id', d.id);
+        if (error) return say(error.message);
+        load();
+      };
+    });
+  });
+}
+
+async function loadStaff() {
+  const { data } = await db.from('school_staff').select('id,full_name,email,is_doc_admin')
+    .eq('owner_user_id', owner).eq('website_id', SITE).eq('status', 'approved');
+  if (!data || !data.length) return;
+  $('admins').hidden = false;
+  data.forEach(s => {
+    const label = el('label', '', $('staff'));
+    const box = el('input', '', label);
+    box.type = 'checkbox'; box.checked = s.is_doc_admin;
+    label.append(s.full_name || s.email);
+    el('br', '', $('staff'));
+    box.onchange = async () => {
+      const { data: saved, error } = await db.from('school_staff').update({ is_doc_admin: box.checked }).eq('id', s.id).select();
+      if (error || !saved.length) { box.checked = !box.checked; say('Could not save. Check that your subscription is active.'); }
+    };
+  });
+}
+
+$('kind').onchange = () => $('lesson').hidden = $('kind').value === 'School document';
+$('search').oninput = draw;
+
+$('send').onclick = async () => {
+  const f = $('file').files[0], text = $('text').value.trim(), title = $('title').value.trim();
+  const kind = $('kind').value, lesson = kind !== 'School document';
+  if (!title) return say('Enter a title.');
+  if (!f && !text) return say('Choose a file or type your document.');
+  if (f && f.size > 10e6) return say('The file must be under 10 MB.');
+  $('send').disabled = true;
+  say('Uploading…');
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    const body = { site: SITE, token: session.access_token, owner, name: kind + ' - ' + title };
+    if (f) {
+      body.name += ' - ' + f.name;
+      body.type = f.type;
+      body.data = await new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => ok(r.result.split(',')[1]);
+        r.onerror = () => no(new Error('Could not read the file.'));
+        r.readAsDataURL(f);
+      });
+    } else body.text = text;
+    const out = await (await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(body) })).json();
+    if (!out.link) throw new Error(out.error);
+    const { error } = await db.from('school_docs').insert({
+      website_id: SITE, owner_user_id: owner, kind, title, drive_link: out.link,
+      class_name: lesson ? $('cls').value : null, subject: lesson ? $('subject').value : null,
+      week: lesson ? Number($('week').value) || null : null });
+    if (error) throw error;
+    $('file').value = $('text').value = $('title').value = '';
+    say('Document uploaded.');
+    load();
+  } catch (e) {
+    say('Upload failed: ' + e.message);
+  }
+  $('send').disabled = false;
+};
+start();
+</script>
+</body>
+</html>
